@@ -39,7 +39,7 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     intent = response.content.strip().upper()
     print(f"👉 Intent Detected: {intent}")
 
-    # 5. Routing Logic
+    # 4. Routing Logic
     
     # CASE A: Booking Questions -> Booking Agent
     if "BOOKING" in intent:
