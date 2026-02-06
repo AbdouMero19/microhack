@@ -19,6 +19,7 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     # B. Setup LLM & Tools
     llm = get_llm(model_type="large")
     llm_with_tools = llm.bind_tools([check_availability, get_terminal_details, communicate_with_user, get_capacity_summary])
+    print(f"   📋 Available terminals: {list(terminals_map.keys())}")
 
     system_msg = get_system_prompt(terminals_map)
     
