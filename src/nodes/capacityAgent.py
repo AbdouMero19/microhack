@@ -6,18 +6,20 @@ from src.prompts.capacityPrompts import get_system_prompt
 from src.utils.capacity_tools import (
     communicate_with_user,
     get_capacity_summary,
+    get_terminals_map,
     get_terminal_details,
 )
 
 # --- 3. THE NODE LOGIC ---
 def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     print("🏗️ Capacity Agent: Scanning Dashboard...")
-        
+    terminals_map = get_terminals_map.invoke({})
+
     # B. Setup LLM & Tools
     llm = get_llm(model_type="large")
     llm_with_tools = llm.bind_tools([get_terminal_details, communicate_with_user,get_capacity_summary])
-    
-    system_msg = get_system_prompt()
+
+    system_msg = get_system_prompt(terminals_map)
     
     # C. First LLM Call (Think & Decide)
     messages = state["messages"]

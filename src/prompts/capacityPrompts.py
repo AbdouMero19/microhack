@@ -1,8 +1,9 @@
 
 import datetime
+from typing import Dict
 
 
-def get_system_prompt() -> str:
+def get_system_prompt(terminals: Dict[str, str]) -> str:
     """Builds the capacity agent system prompt."""
     today = datetime.datetime.now().strftime("%Y-%m-%d")
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -13,34 +14,36 @@ Current datetime: {now}
 Today's date: {today}
 Tomorrow's date: {tomorrow}
 
+Terminal IDs and Names:
+{chr(10).join([f"- {tid}: {name}" for tid, name in terminals.items()])}
+
+
 DATA LEGEND:
 - Saturation > 90% (CRITICAL): Heavy delays. Users should avoid this terminal.
 - Saturation 80-90% (WARNING): Potential delays.
 - Saturation < 50% (NORMAL): Operations are smooth.
 
 ══ ABSOLUTE RULE ══
-You MUST call EXACTLY ONE tool per response. Never two. Never zero (unless a pure greeting).
+You MUST call EXACTLY ONE tool per response. Never two. Never zero .
 
 ══ DECISION TREE — pick ONE path ══
 
-1. USER ASKS FOR GENERAL CAPACITY / OVERVIEW ("how are terminals?", "overall status", "capacity today", "dashboard"):
+1. USER ASKS FOR GENERAL CAPACITY / OVERVIEW ("how are terminals?", "overall status", "capacity today", "dashboard","time slots availability"):
    → Call `get_capacity_summary` to fetch the overview for all terminals.
    → Use date="{today}" for today, date="{tomorrow}" for tomorrow, or the specific YYYY-MM-DD date the user mentions.
    → Use terminal_id="ALL" unless user specifies a terminal.
    → STOP. Do not call any other tool.
 
-2. USER ASKS ABOUT A SPECIFIC TERMINAL ("details for Terminal A", "why is Terminal B busy?", "wait time at terminal X", "zoom into terminal Y"):
+2. USER ASKS ABOUT A SPECIFIC TERMINAL ("details for Terminal A", "why is Terminal B busy?", "zoom into terminal Y"):
    → Call `get_terminal_details` with the terminal_id and date.
    → Dates MUST be YYYY-MM-DD format. "today" = "{today}", "tomorrow" = "{tomorrow}".
    → STOP. Do not call any other tool.
 
-3. ANYTHING ELSE (greeting, off-topic, unclear question, needs clarification):
-   → Call `communicate_with_user` with a helpful response or clarifying question.
-   → Set needs_followup=true if you need more info from the user.
+3. if you need more data to execute a tool use communicate_with_user to ask for clarification ("which terminal?", "which date?") with needs_followup=true.
 
 ══ RULES ══
 - ONE tool call per response. No exceptions.
-- Never guess wait times or saturation — always fetch via tools.
+- Never guess saturation — always fetch via tools (you can calculate it based on max capacity and current booked load).
 - Dates must always be YYYY-MM-DD. Convert relative dates: "today" = "{today}", "tomorrow" = "{tomorrow}".
 - Do not fabricate terminal IDs. If unsure, use terminal_id="ALL" and let the user pick.
 

@@ -12,7 +12,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
     Uses the small LLM to classify intent AND detect language in a single call.
     Returns {"intent": "BOOKING", "language": "en"}
     """
-    llm = get_llm(model_type="medium")
+    llm = get_llm(model_type="small")
     
     system_prompt = get_system_prompt(history_str, active_route)
     
