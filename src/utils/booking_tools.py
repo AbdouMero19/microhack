@@ -1,5 +1,6 @@
 import json
 import os
+import datetime
 from typing import List, Optional
 import requests
 from dotenv import load_dotenv, find_dotenv, set_key
@@ -99,7 +100,7 @@ def get_bookings_by_user(
 ):
     """
     Fetch the current user's bookings from the backend API.
-    The user is identified automatically via authentication cookies.
+    user_id and user_role are injected by the system; do not guess them.
 
     Args:
         status: Filter by booking status. Must be one of: PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED (UPPERCASE).
@@ -112,12 +113,27 @@ def get_bookings_by_user(
     print("🔧 Tool called: get_bookings_by_user")
     base_url = _normalize_base_url()
 
+    def _normalize_date_value(value: Optional[str]) -> Optional[str]:
+        if not value:
+            return None
+        lowered = value.strip().lower()
+        today = datetime.date.today()
+        if lowered == "today":
+            return today.strftime("%Y-%m-%d")
+        if lowered == "tomorrow":
+            return (today + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        if lowered == "yesterday":
+            return (today - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        return value
+
     # Normalize status to UPPERCASE to match backend Prisma enum
     normalized_status = status.upper().strip() if status else None
+    start_date = _normalize_date_value(start_date)
+    end_date = _normalize_date_value(end_date)
 
     query = {
         "userId": user_id ,
-        "role": user_role, 
+        "role": user_role,
         "status": normalized_status,
         "terminalId": terminal_id,
         "startDate": start_date,
