@@ -1,0 +1,16 @@
+from typing import TypedDict, Annotated, List, Union
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
+from typing import Dict
+
+class AgentState(TypedDict):
+    """
+    Represents the memory of the agent workflow.
+    """
+    
+    # --- CONVERSATION HISTORY ---
+    # We use 'add_messages' so that when a node returns {"messages": [new_msg]},
+    # it APPENDS to this list rather than deleting the old history.
+    messages: Annotated[List[AnyMessage], add_messages]
+
+    
