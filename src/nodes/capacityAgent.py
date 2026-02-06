@@ -1,6 +1,30 @@
+from typing import Optional, List
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
+from langchain_core.tools import tool
 from src.models.model import get_llm
+
+
+@tool
+def communicate_with_user(
+    message: str, 
+    needs_followup: bool, 
+    missing_fields: Optional[List[str]] = None
+):
+    """
+    Use this tool to send a message to the user.
+    
+    Args:
+        message: The text response to show the user.
+        needs_followup: Set to True if you need the user to clarify (e.g., which terminal). Set False if just giving info.
+        missing_fields: If needs_followup is True, list what you need (e.g., ["terminal_id"]).
+    """
+    return {
+        "type": "communication",
+        "message": message,
+        "needs_followup": needs_followup,
+        "missing_fields": missing_fields or []
+    }
 
 # --- 1. THE SUMMARY FUNCTION (Context) ---
 def get_capacity_summary():
@@ -48,7 +72,7 @@ def capacity_node(state) -> Command:
     
     # B. Setup LLM & Tools
     llm = get_llm(model_type="large")
-    llm_with_tools = llm.bind_tools([get_terminal_details])
+    llm_with_tools = llm.bind_tools([get_terminal_details, communicate_with_user])
     
     data_legend = """
     DATA LEGEND & RULES:
@@ -80,19 +104,38 @@ def capacity_node(state) -> Command:
         print(f"   🔍 Agent needs details. Zooming in...")
         tool_outputs = []
         
+        needs_followup = False
+        
         for tool_call in ai_msg.tool_calls:
-            # executing tool...
-            t_id = tool_call["args"].get("terminal_id")
-            print(f"      Fetching deep data for Terminal {t_id}...")
+            t_name = tool_call["name"]
             
-            result = get_terminal_details(terminal_id=t_id)
+            if t_name == "get_terminal_details":
+                t_id = tool_call["args"].get("terminal_id")
+                print(f"      Fetching deep data for Terminal {t_id}...")
+                result = get_terminal_details(terminal_id=t_id)
+            elif t_name == "communicate_with_user":
+                result = communicate_with_user(**tool_call["args"])
+                needs_followup = tool_call["args"].get("needs_followup", False)
+            else:
+                result = "Unknown tool"
             
             tool_outputs.append(ToolMessage(
-                content=result,
+                content=str(result),
                 tool_call_id=tool_call["id"],
                 name=tool_call["name"]
             ))
 
+        # If agent needs clarification from user, skip second LLM call
+        if needs_followup:
+            return Command(
+                update={
+                    "messages": [ai_msg] + tool_outputs,
+                    "draft_response": result["message"],
+                    "route_lock": "CAPACITY"
+                },
+                goto="GUARDIAN"
+            )
+        
         # E. Second LLM Call (Synthesize with Deep Data)
         final_response = llm_with_tools.invoke(
              [SystemMessage(content=system_msg)] + messages + [ai_msg] + tool_outputs
