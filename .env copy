@@ -1,7 +1,0 @@
-MISTRAL_API_KEY=
-# Optional API key for LangSmith tracing
-LANGSMITH_API_KEY=
-LANGSMITH_TRACING=true
-LANGSMITH_PROJECT=microhack
-# If you are on the EU instance:
-LANGSMITH_ENDPOINT=https://eu.api.smith.langchain.com
