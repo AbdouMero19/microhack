@@ -67,8 +67,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         if t_name == "prepare_booking_form":
             result = prepare_booking_form.invoke(call["args"])
             parsed = json.loads(result)
-            if parsed.get("ui_action") == "OPEN_BOOKING_FORM":
-                ui_signal = parsed
+            ui_signal = parsed  # Always a valid UI payload now
         elif t_name == "get_terminal_schedule":
             result = get_terminal_schedule.invoke(call["args"])
         elif t_name == "communicate_with_user":
@@ -89,7 +88,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
              return Command(
                 update={
                     "messages": [response] + tool_outputs,
-                    "draft_response": "Slot available! I've opened the booking form below.",
+                    "draft_response": "I've prepared the booking form for you. Please review and confirm the details below.",
                     "ui_payload": ui_signal,
                     "route_lock": None
                 },

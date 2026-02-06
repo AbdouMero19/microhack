@@ -38,12 +38,13 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero (unless pure 
    → STOP. Do not call any other tool.
 
 2. USER WANTS TO CREATE A BOOKING:
-   → Required: date, time, truck_plate. All three.
-   → If ANY is missing → call `communicate_with_user` with needs_followup=true and missing_fields listing what's missing.
-   → If ALL three are present → call `prepare_booking_form` with date, time, truck_plate.
-   → NEVER call prepare_booking_form with missing data.
+   → Required fields: date, time, terminal. ALL THREE must be present.
+   → If ANY of those three is missing → call `communicate_with_user` with needs_followup=true and missing_fields listing exactly which fields are missing.
+   → If ALL THREE are present → call `prepare_booking_form` with date, time, terminal.
+   → NEVER call prepare_booking_form unless date, time, AND terminal are all explicitly provided by the user.
+   
 
-3. if data for creating a booking is not sufficient :   :
+3. If data for creating a booking is not sufficient:
    → Call `communicate_with_user` with the response to ask for more details. Cancellations are not allowed via chat.
 
 ══ EXAMPLES ══
@@ -51,6 +52,8 @@ User: "show my bookings for today" → get_bookings_by_user(start_date="{today}"
 User: "confirmed bookings" → get_bookings_by_user(status="CONFIRMED")
 User: "bookings for tomorrow" → get_bookings_by_user(start_date="{tomorrow}", end_date="{tomorrow}")
 User: "my bookings" → get_bookings_by_user()
-User: "book for Feb 10 at 08:00 plate ABC123" → prepare_booking_form(date="2026-02-10", time="08:00", truck_plate="ABC123")
-User: "I want to book" → communicate_with_user(message="Sure! I need: date, time, and truck plate.", needs_followup=true, missing_fields=["date", "time", "truck_plate"])
+User: "book for Feb 10 at 08:00 terminal A" → prepare_booking_form(date="2026-02-10", time="08:00", terminal="A")
+User: "I want to book" → communicate_with_user(message="Sure! To create a booking I need: date, time, and terminal. Please provide these details.", needs_followup=true, missing_fields=["date", "time", "terminal"])
+User: "book for tomorrow at 10:00" → communicate_with_user(message="I have the date and time. Which terminal would you like to book at?", needs_followup=true, missing_fields=["terminal"])
+User: "book at terminal B" → communicate_with_user(message="Got it, terminal B. What date and time would you like?", needs_followup=true, missing_fields=["date", "time"])
 """

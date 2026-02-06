@@ -187,8 +187,8 @@ def get_bookings_by_user(
         result += f"\n...and {total - max_items} more bookings."
     return result
 
-
-def check_availability(terminal: str, date: str, time: str):
+@tool
+def check_availability(terminal: str, startDate: str, endDate: str, time: str):
     """Checks slot availability via backend /api/slots/available."""
     print("🔧 Tool called: check_availability")
     base_url = _normalize_base_url()
@@ -196,8 +196,8 @@ def check_availability(terminal: str, date: str, time: str):
     url = f"{base_url}/api/slots/available"
     params = {
         "terminalId": terminal,
-        "startDate": date,
-        "endDate": date,
+        "startDate": startDate,
+        "endDate": endDate,
     }
 
     headers, cookies = _get_auth()
@@ -247,24 +247,24 @@ def check_availability(terminal: str, date: str, time: str):
     return "SLOT_UNAVAILABLE"
 
 @tool
-def prepare_booking_form(date: str, time: str, truck_plate: str, terminal: str = "A"):
+def prepare_booking_form(date: str, time: str, terminal: str):
     """
-    [CARRIER TOOL] Checks availability and triggers the UI form.
+    [CARRIER TOOL] Generates structured UI payload to open the booking form.
+    Only call this when date, time, and terminal are ALL provided.
+    
+    Args:
+        date: Booking date in YYYY-MM-DD format.
+        time: Booking start time in HH:mm format.
+        terminal: Terminal name or ID.
+    
+    Returns a JSON string with ui_action and prefill data.
     """
     print("🔧 Tool called: prepare_booking_form")
-    status = check_availability(terminal, date, time)
-    if status in {"SLOT_FULL", "TERMINAL_CLOSED", "SLOT_UNAVAILABLE"}:
-        return json.dumps({
-            "ui_action": None,
-            "prefill": {}
-        })
-
     return json.dumps({
         "ui_action": "OPEN_BOOKING_FORM",
         "prefill": {
             "date": date,
             "time": time,
-            "plate": truck_plate,
             "terminal": terminal
         }
     })

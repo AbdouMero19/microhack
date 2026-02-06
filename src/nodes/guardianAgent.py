@@ -3,7 +3,7 @@ from langgraph.types import Command
 from langchain_core.messages import SystemMessage, AIMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm
-from src.prompts.guardianPrompts import get_system_prompt
+from src.prompts.guardianPrompts import get_system_prompt, get_system_prompt_form_generation
 
 
 # --- 1. PERMISSION RULES ---
@@ -82,7 +82,10 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__"]]:
     # D. POLISH & FORMAT RESPONSE
     llm = get_llm(model_type="small")
     
-    system_prompt = get_system_prompt(draft, language, user_role, intent)
+    if ui_payload:
+        system_prompt = get_system_prompt_form_generation(draft, language, user_role, intent, ui_payload)
+    else:
+        system_prompt = get_system_prompt(draft, language, user_role, intent)
     
     response = llm.invoke([SystemMessage(content=system_prompt)])
     final_content = response.content.strip()

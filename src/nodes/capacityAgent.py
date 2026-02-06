@@ -9,6 +9,7 @@ from src.utils.capacity_tools import (
     get_terminals_map,
     get_terminal_details,
 )
+from src.utils.booking_tools import check_availability
 
 # --- 3. THE NODE LOGIC ---
 def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
@@ -17,7 +18,7 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
 
     # B. Setup LLM & Tools
     llm = get_llm(model_type="large")
-    llm_with_tools = llm.bind_tools([get_terminal_details, communicate_with_user,get_capacity_summary])
+    llm_with_tools = llm.bind_tools([check_availability, get_terminal_details, communicate_with_user, get_capacity_summary])
 
     system_msg = get_system_prompt(terminals_map)
     
@@ -40,6 +41,8 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
         elif t_name == "communicate_with_user":
             result = communicate_with_user.invoke(call["args"])
             needs_followup = call["args"].get("needs_followup", False)
+        elif t_name == "check_availability":
+            result = check_availability.invoke(call["args"])
         else:
             result = f"Unknown tool: {t_name}"
 
