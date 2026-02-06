@@ -18,7 +18,7 @@ def get_system_prompt(history_str: str, active_route: str) -> str:
        
     2. **NEW INTENT:** If the user ignores the question or changes the topic, classify as a new intent.
        
-    INTENT CATEGORIES: [BOOKING, CAPACITY, HISTORY, CHITCHAT]
+    INTENT CATEGORIES: [BOOKING, CAPACITY, CHITCHAT]
     
     LANGUAGE: Detect the language of the user's input. Use ISO 639-1 codes (e.g., "en", "fr", "es", "ar").
     

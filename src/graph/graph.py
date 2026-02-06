@@ -36,3 +36,4 @@ checkpointer = SqliteSaver(checkpoint_path)
 
 builder = build_agent_graph()
 graph = builder.compile(checkpointer=checkpointer)
+#graph = builder.compile()

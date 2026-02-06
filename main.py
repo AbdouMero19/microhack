@@ -1,7 +1,9 @@
 from typing import Dict, Any
+import os
 import uuid
 from langchain_core.messages import HumanMessage, AIMessage
 from src.graph.graph import build_agent_graph
+from src.utils.auth_tools import login_and_store_tokens
 
 
 def build_initial_state(user_id: str, user_role: str, thread_id: str) -> Dict[str, Any]:
@@ -19,9 +21,23 @@ def build_initial_state(user_id: str, user_role: str, thread_id: str) -> Dict[st
 
 
 def run_cli() -> None:
+	admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs-port.dz")
+	admin_password = os.getenv("ADMIN_PASSWORD", "Admin@APCS2026!")
+
+	access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
+	refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
+	csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+
+	if not (access_token and refresh_token and csrf_token):
+		ok = login_and_store_tokens(admin_email, admin_password)
+		if not ok:
+			print("Warning: Login failed. Requests may be unauthorized.")
+	else:
+		print("Using existing auth tokens from .env")
+
 	print("Port Logistics Assistant (type 'exit' to quit)")
-	user_id = input("User ID (default: guest): ").strip() or "guest"
-	user_role = input("Role (CARRIER/OPERATOR/ADMIN) [CARRIER]: ").strip().upper() or "CARRIER"
+	user_id = "714bb2f3-fd4c-49f6-b583-932f35854a2c"
+	user_role =  "CARRIER"
 	existing_thread = input("Thread ID (leave blank for new): ").strip()
 	thread_id = existing_thread or str(uuid.uuid4())
 
@@ -47,7 +63,7 @@ def run_cli() -> None:
 			"thread_id": thread_id,
 		}
         
-		result = build_agent_graph().invoke(input_state, config={"configurable": {"thread_id": thread_id}})
+		result = build_agent_graph().compile().invoke(input_state, config={"configurable": {"thread_id": thread_id}})
 
 		if result.get("messages"):
 			last_msg = result["messages"][-1]
