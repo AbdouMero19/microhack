@@ -1,17 +1,19 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 import os
 import requests
 from dotenv import load_dotenv, find_dotenv
 from langchain_core.tools import tool
+from src.utils.token_store import load_tokens
 
 
 load_dotenv(find_dotenv())
 
 
 def _get_auth():
-    access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
-    refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
-    csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+    tokens = load_tokens()
+    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
+    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
+    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
 
     headers = {"Accept": "application/json"}
     if csrf_token:
@@ -43,6 +45,39 @@ def communicate_with_user(
         "needs_followup": needs_followup,
         "missing_fields": missing_fields or []
     }
+
+
+@tool
+def get_terminals_map() -> Dict[str, str]:
+    """
+    Fetch terminals and return a mapping of terminal name -> terminal id.
+    Uses GET /api/terminals
+    """
+    print("🔧 Tool called: get_terminals_map")
+    base_url = os.getenv("API_BASE_URL", "http://10.16.29.94:3000").strip()
+    if not base_url.startswith("http://") and not base_url.startswith("https://"):
+        base_url = f"http://{base_url}"
+
+    url = f"{base_url}/api/terminals"
+    headers, cookies = _get_auth()
+
+    try:
+        resp = requests.get(url, headers=headers, cookies=cookies, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        print(f"❌ get_terminals_map failed: {exc}")
+        return {}
+
+    terminals = data.get("terminals", []) if isinstance(data, dict) else []
+    result: Dict[str, str] = {}
+    for terminal in terminals:
+        term_id = terminal.get("id")
+        name = terminal.get("name") or terminal.get("code")
+        if term_id and name:
+            result[str(name)] = str(term_id)
+
+    return result
 
 @tool
 def get_capacity_summary(date: str = "TODAY", terminal_id: str = "ALL"):

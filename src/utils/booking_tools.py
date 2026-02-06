@@ -1,9 +1,11 @@
 import json
 import os
+import datetime
 from typing import List, Optional
 import requests
-from dotenv import load_dotenv, find_dotenv, set_key
+from dotenv import load_dotenv, find_dotenv
 from langchain_core.tools import tool
+from src.utils.token_store import load_tokens, save_tokens
 
 
 # Load .env from workspace if present
@@ -35,25 +37,23 @@ def _refresh_tokens() -> bool:
     refresh_token = resp.cookies.get("refresh-token")
     csrf_token = resp.cookies.get("csrf-token")
 
-    dotenv_path = find_dotenv() or ".env"
+    save_tokens(access_token=access_token, refresh_token=refresh_token, csrf_token=csrf_token)
 
     if access_token:
-        set_key(dotenv_path, "API_ACCESS_TOKEN", access_token)
         os.environ["API_ACCESS_TOKEN"] = access_token
     if refresh_token:
-        set_key(dotenv_path, "API_REFRESH_TOKEN", refresh_token)
         os.environ["API_REFRESH_TOKEN"] = refresh_token
     if csrf_token:
-        set_key(dotenv_path, "API_CSRF_TOKEN", csrf_token)
         os.environ["API_CSRF_TOKEN"] = csrf_token
 
     return True
 
 
 def _get_auth():
-    access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
-    refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
-    csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+    tokens = load_tokens()
+    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
+    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
+    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
 
     headers = {"Accept": "application/json"}
     if csrf_token:
@@ -88,25 +88,53 @@ def communicate_with_user(
     }
 
 
+@tool
 def get_bookings_by_user(
     user_id: str,
+    user_role: str = "CARRIER",
     status: Optional[str] = None,
     terminal_id: Optional[str] = None,
-    carrier_id: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
 ):
     """
-    Fetch bookings from the backend API.
-    Backend enforces role-based access and filtering.
+    Fetch the current user's bookings from the backend API.
+    user_id and user_role are injected by the system; do not guess them.
+
+    Args:
+        status: Filter by booking status. Must be one of: PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED (UPPERCASE).
+        terminal_id: Filter by terminal UUID.
+        start_date: Filter from date (YYYY-MM-DD format).
+        end_date: Filter to date (YYYY-MM-DD format).
+
+    Returns a list of bookings with id, status, date, time, terminal, and truck plate.
     """
     print("🔧 Tool called: get_bookings_by_user")
     base_url = _normalize_base_url()
 
+    def _normalize_date_value(value: Optional[str]) -> Optional[str]:
+        if not value:
+            return None
+        lowered = value.strip().lower()
+        today = datetime.date.today()
+        if lowered == "today":
+            return today.strftime("%Y-%m-%d")
+        if lowered == "tomorrow":
+            return (today + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        if lowered == "yesterday":
+            return (today - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        return value
+
+    # Normalize status to UPPERCASE to match backend Prisma enum
+    normalized_status = status.upper().strip() if status else None
+    start_date = _normalize_date_value(start_date)
+    end_date = _normalize_date_value(end_date)
+
     query = {
-        "status": status,
+        "userId": user_id ,
+        "role": user_role,
+        "status": normalized_status,
         "terminalId": terminal_id,
-        "carrierId": carrier_id,
         "startDate": start_date,
         "endDate": end_date,
     }
@@ -125,22 +153,42 @@ def get_bookings_by_user(
         data = resp.json()
     except (requests.RequestException, ValueError) as exc:
         print(f"❌ get_bookings_by_user failed: {exc}")
-        return []
+        return "Failed to fetch bookings. Please try again."
+    bookings = data.get("bookings", []) 
 
-    bookings = data.get("bookings", []) if isinstance(data, dict) else []
+    if not bookings:
+        return "No bookings found matching your filters."
 
-    # Normalize to the minimal fields expected by the agent UI
+    # Normalize to useful fields for the LLM
     normalized = []
     for booking in bookings:
         booking_id = booking.get("id") or booking.get("bookingId") or "UNKNOWN"
+        b_status = booking.get("status", "UNKNOWN")
         time_slot = booking.get("timeSlot", {}) or {}
-        time_label = time_slot.get("startTime") or booking.get("time") or ""
-        normalized.append({"booking_id": booking_id, "time": time_label})
+        slot_date = time_slot.get("date", "")
+        # Extract just the date part if it's a full ISO datetime
+        if slot_date and "T" in str(slot_date):
+            slot_date = str(slot_date).split("T")[0]
+        start_time = time_slot.get("startTime", "")
+        end_time = time_slot.get("endTime", "")
+        terminal = booking.get("terminal", {}) or {}
+        terminal_name = terminal.get("name") or terminal.get("code") or ""
+        truck = booking.get("truck", {}) or {}
+        plate = truck.get("plateNumber", "")
 
-    return normalized
+        normalized.append(
+            f"- [{b_status}] {slot_date} {start_time}-{end_time} | Terminal: {terminal_name} | Truck: {plate} | ID: {booking_id}"
+        )
 
+    max_items = 15
+    total = len(normalized)
+    result = "\n".join(normalized[:max_items])
+    if total > max_items:
+        result += f"\n...and {total - max_items} more bookings."
+    return result
 
-def check_availability(terminal: str, date: str, time: str):
+@tool
+def check_availability(terminal: str, startDate: str, endDate: str, time: str):
     """Checks slot availability via backend /api/slots/available."""
     print("🔧 Tool called: check_availability")
     base_url = _normalize_base_url()
@@ -148,8 +196,8 @@ def check_availability(terminal: str, date: str, time: str):
     url = f"{base_url}/api/slots/available"
     params = {
         "terminalId": terminal,
-        "startDate": date,
-        "endDate": date,
+        "startDate": startDate,
+        "endDate": endDate,
     }
 
     headers, cookies = _get_auth()
@@ -199,24 +247,24 @@ def check_availability(terminal: str, date: str, time: str):
     return "SLOT_UNAVAILABLE"
 
 @tool
-def prepare_booking_form(date: str, time: str, truck_plate: str, terminal: str = "A"):
+def prepare_booking_form(date: str, time: str, terminal: str):
     """
-    [CARRIER TOOL] Checks availability and triggers the UI form.
+    [CARRIER TOOL] Generates structured UI payload to open the booking form.
+    Only call this when date, time, and terminal are ALL provided.
+    
+    Args:
+        date: Booking date in YYYY-MM-DD format.
+        time: Booking start time in HH:mm format.
+        terminal: Terminal name or ID.
+    
+    Returns a JSON string with ui_action and prefill data.
     """
     print("🔧 Tool called: prepare_booking_form")
-    status = check_availability(terminal, date, time)
-    if status in {"SLOT_FULL", "TERMINAL_CLOSED", "SLOT_UNAVAILABLE"}:
-        return json.dumps({
-            "ui_action": None,
-            "prefill": {}
-        })
-
     return json.dumps({
         "ui_action": "OPEN_BOOKING_FORM",
         "prefill": {
             "date": date,
             "time": time,
-            "plate": truck_plate,
             "terminal": terminal
         }
     })

@@ -6,51 +6,51 @@ from src.prompts.capacityPrompts import get_system_prompt
 from src.utils.capacity_tools import (
     communicate_with_user,
     get_capacity_summary,
+    get_terminals_map,
     get_terminal_details,
 )
+from src.utils.booking_tools import check_availability
 
 # --- 3. THE NODE LOGIC ---
 def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     print("🏗️ Capacity Agent: Scanning Dashboard...")
-    
-    # A. Inject Summary (The Map)
-    summary_data = get_capacity_summary()
-    
+    terminals_map = get_terminals_map.invoke({})
+
     # B. Setup LLM & Tools
     llm = get_llm(model_type="large")
-    llm_with_tools = llm.bind_tools([get_terminal_details, communicate_with_user])
-    
-    system_msg = get_system_prompt(summary_data)
+    llm_with_tools = llm.bind_tools([check_availability, get_terminal_details, communicate_with_user, get_capacity_summary])
+
+    system_msg = get_system_prompt(terminals_map)
     
     # C. First LLM Call (Think & Decide)
     messages = state["messages"]
     ai_msg = llm_with_tools.invoke([SystemMessage(content=system_msg)] + messages)
     
-    # D. Tool Execution Loop
+    # D. Tool Execution Loop (enforce single tool call)
     if ai_msg.tool_calls:
-        print(f"   🔍 Agent needs details. Zooming in...")
-        tool_outputs = []
-        
+        call = ai_msg.tool_calls[0]
+        t_name = call["name"]
+        print(f"   🔧 Executing tool: {t_name} with args: {call['args']}")
+
         needs_followup = False
-        
-        for tool_call in ai_msg.tool_calls:
-            t_name = tool_call["name"]
-            
-            if t_name == "get_terminal_details":
-                t_id = tool_call["args"].get("terminal_id")
-                print(f"      Fetching deep data for Terminal {t_id}...")
-                result = get_terminal_details(terminal_id=t_id)
-            elif t_name == "communicate_with_user":
-                result = communicate_with_user(**tool_call["args"])
-                needs_followup = tool_call["args"].get("needs_followup", False)
-            else:
-                result = "Unknown tool"
-            
-            tool_outputs.append(ToolMessage(
-                content=str(result),
-                tool_call_id=tool_call["id"],
-                name=tool_call["name"]
-            ))
+
+        if t_name == "get_terminal_details":
+            result = get_terminal_details.invoke(call["args"])
+        elif t_name == "get_capacity_summary":
+            result = get_capacity_summary.invoke(call["args"])
+        elif t_name == "communicate_with_user":
+            result = communicate_with_user.invoke(call["args"])
+            needs_followup = call["args"].get("needs_followup", False)
+        elif t_name == "check_availability":
+            result = check_availability.invoke(call["args"])
+        else:
+            result = f"Unknown tool: {t_name}"
+
+        tool_outputs = [ToolMessage(
+            content=str(result),
+            tool_call_id=call["id"],
+            name=t_name
+        )]
 
         # If agent needs clarification from user, skip second LLM call
         if needs_followup:

@@ -43,58 +43,52 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         print("   👤 Mode: CARRIER")
         
         # 1. Carriers get the Booking Form Tool
-        tools_to_bind = [prepare_booking_form, communicate_with_user,get_bookings_by_user]
-        
-        # # 2. Carrier Prompt (Read-Only List + Form Prep)
-        # bookings = get_bookings_by_user(user_id)
-        # max_items = 10
-        # total = len(bookings)
-        # visible = bookings[:max_items]
-        # b_list = "\n".join([f"- {b['booking_id']} @ {b['time']}" for b in visible]) if visible else "No active bookings."
-        # if total > max_items:
-        #     b_list += f"\n...and {total - max_items} more. Ask for more details if needed."
+        tools_to_bind = [prepare_booking_form, communicate_with_user, get_bookings_by_user]
         
         system_prompt = get_system_prompt(user_role, "", "")
 
     # C. EXECUTION
-    llm = get_llm(model_type="medium")
+    llm = get_llm(model_type="large")
     llm_with_tools = llm.bind_tools(tools_to_bind)
     
     response = llm_with_tools.invoke([SystemMessage(content=system_prompt)] + state["messages"])
     
-    # D. HANDLE TOOLS
+    # D. HANDLE TOOLS (enforce single tool call)
     if response.tool_calls:
-        tool_outputs = []
+        # Take only the FIRST tool call to enforce one-tool-per-turn
+        call = response.tool_calls[0]
+        t_name = call["name"]
         ui_signal = None
         needs_followup = False
-        
-        for call in response.tool_calls:
-            t_name = call["name"]
-            
-            # Execute the correct tool based on what was called
-            if t_name == "prepare_booking_form":
-                result = prepare_booking_form(**call["args"])
-                parsed = json.loads(result)
-                # Only set ui_signal if slot is actually available
-                if parsed.get("ui_action") == "OPEN_BOOKING_FORM":
-                    ui_signal = parsed
-            elif t_name == "get_terminal_schedule":
-                result = get_terminal_schedule(**call["args"])
-            elif t_name == "communicate_with_user":
-                result = communicate_with_user(**call["args"])
-                needs_followup = call["args"]["needs_followup"]
-            elif t_name == "get_bookings_by_user":
-                result = get_bookings_by_user(**call["args"])
-                    
-                
-            tool_outputs.append(ToolMessage(content=str(result), tool_call_id=call["id"], name=t_name))
+
+        print(f"   🔧 Executing tool: {t_name} with args: {call['args']}")
+
+        # Execute the correct tool
+        if t_name == "prepare_booking_form":
+            result = prepare_booking_form.invoke(call["args"])
+            parsed = json.loads(result)
+            ui_signal = parsed  # Always a valid UI payload now
+        elif t_name == "get_terminal_schedule":
+            result = get_terminal_schedule.invoke(call["args"])
+        elif t_name == "communicate_with_user":
+            result = communicate_with_user.invoke(call["args"])
+            needs_followup = call["args"].get("needs_followup", False)
+        elif t_name == "get_bookings_by_user":
+            args = call["args"]
+            args["user_id"] = state.get("user_id", "guest")
+            args["user_role"] = state.get("user_role", "CARRIER")
+            result = get_bookings_by_user.invoke(args)
+        else:
+            result = f"Unknown tool: {t_name}"
+
+        tool_outputs = [ToolMessage(content=str(result), tool_call_id=call["id"], name=t_name)]
             
         # Optimization: If it was the UI signal, return immediately
         if ui_signal:
              return Command(
                 update={
                     "messages": [response] + tool_outputs,
-                    "draft_response": "Slot available! I've opened the booking form below.",
+                    "draft_response": "I've prepared the booking form for you. Please review and confirm the details below.",
                     "ui_payload": ui_signal,
                     "route_lock": None
                 },

@@ -1,39 +1,47 @@
 import os
-from pathlib import Path
-from langgraph.graph import StateGraph,START,END
-from langgraph.checkpoint.sqlite import SqliteSaver
+from psycopg import Connection
+from psycopg.rows import dict_row
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.postgres import PostgresSaver
 from src.nodes.bookingAgent import booking_agent_node
 from src.nodes.orchestrator import orchestrator_node
 from src.nodes.guardianAgent import guardian_node   
 from src.state.AgentState import AgentState
 from src.nodes.capacityAgent import capacity_node
+from dotenv import load_dotenv, find_dotenv
+load_dotenv(find_dotenv())
 
-def build_agent_graph() -> StateGraph[AgentState]:
+def get_checkpointer():
+    db_url = os.getenv(
+        "CHECKPOINT_DB_URL",
+        "postgresql://postgres:postgres@localhost:5432/microhack_checkpoints?sslmode=disable",
+    )
+    conn = Connection.connect(
+        db_url, autocommit=True, prepare_threshold=0, row_factory=dict_row
+    )
+    checkpointer = PostgresSaver(conn)
+    checkpointer.setup()
+    return checkpointer
+
+def build_agent_graph(checkpointer) -> StateGraph[AgentState]:
     """
     Constructs the agent workflow graph:
     
-    START -> Orchestrator -> [Booking | Capacity | History | Guardian] -> Guardian -> END
-    
-    The Orchestrator routes to the correct specialist node based on intent.
-    Each specialist node processes the request and sends a draft response to the Guardian.
-    The Guardian performs final checks and returns the polished response to the user.
+    START -> Orchestrator -> [Booking | Capacity | Guardian] -> Guardian -> END
     """
     graph = StateGraph(AgentState)
     
+    # Add nodes
     graph.add_node("ORCHESTRATOR", orchestrator_node)
     graph.add_node("BOOKING", booking_agent_node)
     graph.add_node("CAPACITY", capacity_node)
     graph.add_node("GUARDIAN", guardian_node)
     
+    # Connect nodes
     graph.add_edge(START, "ORCHESTRATOR")
     
-    
-    return graph
+    # Compile graph with proper checkpointer
+    return graph.compile(checkpointer=checkpointer)
 
-checkpoint_path = os.getenv("CHECKPOINT_DB_PATH", "src/db/checkpoints.sqlite")
-Path(os.path.dirname(checkpoint_path) or ".").mkdir(parents=True, exist_ok=True)
-checkpointer = SqliteSaver(checkpoint_path)
-
-builder = build_agent_graph()
-graph = builder.compile(checkpointer=checkpointer)
-#graph = builder.compile()
+# 2️⃣ Build and compile the graph
+graph = build_agent_graph(get_checkpointer())
