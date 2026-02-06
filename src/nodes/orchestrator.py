@@ -59,7 +59,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
             "language": "en"
         }
 
-def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY", "HISTORY", "GUARDIAN"]]:
+def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY", "GUARDIAN"]]:
     """
     1. Analyzes the user's input to determine Intent.
     2. Routes to the specific specialist agent.
@@ -98,12 +98,12 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
             goto="CAPACITY"
         )
 
-    # CASE C: History/Logs -> History Agent
-    elif "HISTORY" in intent:
-        return Command(
-            update={"current_intent": "history", "language_detected": language},
-            goto="HISTORY"
-        )
+    # # CASE C: History/Logs -> History Agent
+    # elif "HISTORY" in intent:
+    #     return Command(
+    #         update={"current_intent": "history", "language_detected": language},
+    #         goto="HISTORY"
+    #     )
         
     # CASE D: Greetings/Chitchat -> Skip Workers, Go to Guardian
     # We pre-fill the 'draft_response' so the Guardian just has to format it.

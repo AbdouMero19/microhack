@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional, List , Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from langchain_core.tools import tool
@@ -64,7 +64,7 @@ def get_terminal_details(terminal_id: str):
     return str(details_db.get(terminal_id, "No data available."))
 
 # --- 3. THE NODE LOGIC ---
-def capacity_node(state) -> Command:
+def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     print("🏗️ Capacity Agent: Scanning Dashboard...")
     
     # A. Inject Summary (The Map)

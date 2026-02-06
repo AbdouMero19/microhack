@@ -4,7 +4,6 @@ from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm
-from src.utils.booking_queries import get_bookings_by_user
 from langchain_core.tools import tool
 from typing import List, Optional
 
@@ -32,6 +31,13 @@ def communicate_with_user(
     }
 
 # --- 1. TOOLS ---
+
+def get_bookings_by_user(user_id: str):
+    """Mock: Returns a small list of bookings for the user."""
+    return [
+        {"booking_id": "BK-1001", "time": "09:00"},
+        {"booking_id": "BK-1002", "time": "15:30"}
+    ]
 
 def check_availability(terminal: str, date: str, time: str):
     """Internal Helper: Checks slot status."""
