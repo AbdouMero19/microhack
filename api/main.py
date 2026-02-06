@@ -10,20 +10,26 @@ from pydantic import BaseModel, Field
 from langchain_core.messages import HumanMessage, AIMessage
 from dotenv import load_dotenv, find_dotenv
 
+
 project_root = Path(__file__).resolve().parents[1]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from src.graph.graph import build_agent_graph
+from src.graph.graph import build_agent_graph , get_checkpointer
 from src.utils.auth_tools import login_and_store_tokens
+from src.utils.token_store import clear_tokens, load_tokens
 
 load_dotenv(find_dotenv())
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
-    refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
-    csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+    # Reset runtime tokens on server start
+    clear_tokens()
+
+    tokens = load_tokens()
+    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
+    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
+    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
 
     if not (access_token and refresh_token and csrf_token):
         admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs-port.dz")
@@ -34,7 +40,7 @@ async def lifespan(app: FastAPI):
     else:
         print("Using existing auth tokens from .env")
 
-    app.state.graph = build_agent_graph().compile()
+    app.state.graph = build_agent_graph(get_checkpointer())
     yield
 
 
@@ -73,8 +79,8 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
 
     input_state = {
         "messages": [HumanMessage(content=req.message)],
-        "user_id": req.user_id,
-        "user_role": req.user_role,
+        "user_id": req.user_id or "guest",
+        "user_role": req.user_role or "CARRIER",
         "thread_id": thread_id,
     }
 

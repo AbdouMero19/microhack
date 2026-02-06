@@ -3,6 +3,7 @@ import uuid
 from langchain_core.messages import HumanMessage, AIMessage
 from src.graph.graph import build_agent_graph , get_checkpointer
 from src.utils.auth_tools import login_and_store_tokens
+from src.utils.token_store import clear_tokens, load_tokens
 
 
 def run_cli() -> None:
@@ -12,16 +13,19 @@ def run_cli() -> None:
     admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs-port.dz")
     admin_password = os.getenv("ADMIN_PASSWORD", "Admin@APCS2026!")
 
-    access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
-    refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
-    csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+    # Reset runtime tokens on CLI start
+    clear_tokens()
+    tokens = load_tokens()
+    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
+    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
+    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
 
     if not (access_token and refresh_token and csrf_token):
         ok = login_and_store_tokens(admin_email, admin_password)
         if not ok:
             print("⚠️  Warning: Login failed. Requests may be unauthorized.")
     else:
-        print("🔐 Using existing auth tokens from .env")
+        print("🔐 Using existing auth tokens from runtime store")
 
     # -------------------------------
     # CLI startup

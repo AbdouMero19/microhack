@@ -3,15 +3,17 @@ import os
 import requests
 from dotenv import load_dotenv, find_dotenv
 from langchain_core.tools import tool
+from src.utils.token_store import load_tokens
 
 
 load_dotenv(find_dotenv())
 
 
 def _get_auth():
-    access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
-    refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
-    csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+    tokens = load_tokens()
+    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
+    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
+    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
 
     headers = {"Accept": "application/json"}
     if csrf_token:

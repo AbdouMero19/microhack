@@ -3,8 +3,9 @@ import os
 import datetime
 from typing import List, Optional
 import requests
-from dotenv import load_dotenv, find_dotenv, set_key
+from dotenv import load_dotenv, find_dotenv
 from langchain_core.tools import tool
+from src.utils.token_store import load_tokens, save_tokens
 
 
 # Load .env from workspace if present
@@ -36,25 +37,23 @@ def _refresh_tokens() -> bool:
     refresh_token = resp.cookies.get("refresh-token")
     csrf_token = resp.cookies.get("csrf-token")
 
-    dotenv_path = find_dotenv() or ".env"
+    save_tokens(access_token=access_token, refresh_token=refresh_token, csrf_token=csrf_token)
 
     if access_token:
-        set_key(dotenv_path, "API_ACCESS_TOKEN", access_token)
         os.environ["API_ACCESS_TOKEN"] = access_token
     if refresh_token:
-        set_key(dotenv_path, "API_REFRESH_TOKEN", refresh_token)
         os.environ["API_REFRESH_TOKEN"] = refresh_token
     if csrf_token:
-        set_key(dotenv_path, "API_CSRF_TOKEN", csrf_token)
         os.environ["API_CSRF_TOKEN"] = csrf_token
 
     return True
 
 
 def _get_auth():
-    access_token = os.getenv("API_ACCESS_TOKEN", "").strip()
-    refresh_token = os.getenv("API_REFRESH_TOKEN", "").strip()
-    csrf_token = os.getenv("API_CSRF_TOKEN", "").strip()
+    tokens = load_tokens()
+    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
+    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
+    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
 
     headers = {"Accept": "application/json"}
     if csrf_token:

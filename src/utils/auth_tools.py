@@ -1,6 +1,7 @@
 import os
 import requests
-from dotenv import load_dotenv, find_dotenv, set_key
+from dotenv import load_dotenv, find_dotenv
+from src.utils.token_store import save_tokens
 
 
 load_dotenv(find_dotenv())
@@ -25,17 +26,14 @@ def login_and_store_tokens(email: str, password: str) -> bool:
     refresh_token = resp.cookies.get("refresh-token")
     csrf_token = resp.cookies.get("csrf-token")
 
-    dotenv_path = find_dotenv() or ".env"
+    os.environ["API_BASE_URL"] = base_url
+    save_tokens(access_token=access_token, refresh_token=refresh_token, csrf_token=csrf_token)
 
-    set_key(dotenv_path, "API_BASE_URL", base_url)
     if access_token:
-        set_key(dotenv_path, "API_ACCESS_TOKEN", access_token)
         os.environ["API_ACCESS_TOKEN"] = access_token
     if refresh_token:
-        set_key(dotenv_path, "API_REFRESH_TOKEN", refresh_token)
         os.environ["API_REFRESH_TOKEN"] = refresh_token
     if csrf_token:
-        set_key(dotenv_path, "API_CSRF_TOKEN", csrf_token)
         os.environ["API_CSRF_TOKEN"] = csrf_token
 
     return True
