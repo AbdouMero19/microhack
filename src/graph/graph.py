@@ -1,22 +1,23 @@
 import os
-import sqlite3
 from pathlib import Path
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.postgres import PostgresSaver
 from src.nodes.bookingAgent import booking_agent_node
 from src.nodes.orchestrator import orchestrator_node
 from src.nodes.guardianAgent import guardian_node   
 from src.state.AgentState import AgentState
 from src.nodes.capacityAgent import capacity_node
-
-# 1️⃣ Define checkpoint before building the graph
-checkpoint_path = os.getenv("CHECKPOINT_DB_PATH", "src/db/checkpoints.sqlite")
-Path(os.path.dirname(checkpoint_path) or ".").mkdir(parents=True, exist_ok=True)
+from dotenv import load_dotenv, find_dotenv
+load_dotenv(find_dotenv())
 
 def get_checkpointer():
-    # SqliteSaver expects a sqlite3.Connection, not a path string.
-    conn = sqlite3.connect(checkpoint_path, check_same_thread=False)
-    checkpointer = SqliteSaver(conn)
+    checkpointer = PostgresSaver(
+    host=os.getenv("CHECKPOINT_DB_HOST", "localhost"),
+    port=int(os.getenv("CHECKPOINT_DB_PORT", 5432)),
+    database=os.getenv("CHECKPOINT_DB_NAME", "microhack"),
+    user=os.getenv("CHECKPOINT_DB_USER", "postgres"),
+    password=os.getenv("CHECKPOINT_DB_PASSWORD", "your_password")
+)
     return checkpointer
 
 def build_agent_graph(checkpointer) -> StateGraph[AgentState]:
