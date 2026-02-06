@@ -6,6 +6,7 @@ from src.state.AgentState import AgentState
 from src.models.model import get_llm
 from langchain_core.tools import tool
 from typing import List, Optional
+from src.prompts.bookingPrompts import get_system_prompt
 
 @tool
 def communicate_with_user(
@@ -99,17 +100,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         # We inject TODAY's schedule immediately so simple questions are zero-shot.
         todays_data = get_terminal_schedule("TODAY")
         
-        system_prompt = f"""
-        You are the Terminal Operations Assistant.
-        
-        CURRENT STATUS (TODAY):
-        {todays_data}
-        
-        YOUR ROLE:
-        - Analyze schedule density for the Operator.
-        - If they ask about a different date (e.g., "How does tomorrow look?"), use the `get_terminal_schedule` tool.
-        - You CANNOT create bookings. You only monitor them.
-        """
+        system_prompt = get_system_prompt(user_role, "", todays_data)
         
     else:
         print("   👤 Mode: CARRIER")
@@ -121,19 +112,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         bookings = get_bookings_by_user(user_id)
         b_list = "\n".join([f"- {b['booking_id']} @ {b['time']}" for b in bookings]) if bookings else "No active bookings."
         
-        system_prompt = f"""
-        You are the Booking Assistant for a Truck Carrier.
-        
-        YOUR BOOKINGS:
-        {b_list}
-        
-        YOUR ROLE:
-        1. Answer questions about the user's existing bookings.
-        2. To Create a New Booking:
-           - Ask for Date, Time, and Plate.
-           - Call `prepare_booking_form` when ready.
-        3. NO CANCELLATIONS allowed in chat.
-        """
+        system_prompt = get_system_prompt(user_role, b_list, "")
 
     # C. EXECUTION
     llm = get_llm(model_type="medium")

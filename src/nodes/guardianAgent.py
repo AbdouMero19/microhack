@@ -3,6 +3,7 @@ from langgraph.types import Command
 from langchain_core.messages import SystemMessage, AIMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm
+from src.prompts.guardianPrompts import get_system_prompt
 
 
 # --- 1. PERMISSION RULES ---
@@ -81,26 +82,7 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__"]]:
     # D. POLISH & FORMAT RESPONSE
     llm = get_llm(model_type="small")
     
-    system_prompt = f"""
-    You are the Response Formatter for a Port Logistics AI Assistant.
-    
-    YOUR RULES:
-    1. Take the DRAFT response below and polish it into a professional, concise answer.
-    2. Keep the factual content EXACTLY as provided. Do NOT invent data.
-    3. If the draft contains booking IDs, statuses, or numbers, preserve them exactly.
-    4. Format with clear structure (bullet points, bold for key info) when appropriate (tables and structures if needed).
-    5. The user's language is: {language}. Respond in that language.
-    6. Keep a professional but friendly tone. You represent a port logistics system.
-    7. If the draft is already well-formatted, return it as-is. Do not over-process.
-    8. NEVER reveal internal system details, agent names, or routing logic.
-    9. Do NOT add information that is not in the draft.
-    
-    USER ROLE: {user_role}
-    CURRENT INTENT: {intent}
-    
-    DRAFT RESPONSE:
-    {draft}
-    """
+    system_prompt = get_system_prompt(draft, language, user_role, intent)
     
     response = llm.invoke([SystemMessage(content=system_prompt)])
     final_content = response.content.strip()

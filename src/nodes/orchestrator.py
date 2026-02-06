@@ -4,6 +4,7 @@ from langgraph.types import Command
 from langchain_core.messages import SystemMessage, HumanMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm
+from src.prompts.orchestratorPrompts import get_system_prompt
 
 
 def classify_intent_and_language(user_msg: str, history_str: str, active_route: str) -> dict:
@@ -13,30 +14,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
     """
     llm = get_llm(model_type="small")
     
-    system_prompt = f"""
-    You are the Router for a Port Logistics System.
-    You must return a JSON object with exactly two keys: "intent" and "language".
-    
-    --- CONVERSATION CONTEXT ---
-    The user was last speaking with: **{active_route}**
-    
-    RECENT HISTORY:
-    {history_str}
-    
-    --- INSTRUCTIONS ---
-    Analyze the RECENT HISTORY and the last User Input.
-    
-    1. **FOLLOW-UP CHECK:** If the user's input makes sense as a direct reply to the AI's last question in the history, return **{active_route}** as intent.
-       - Example: AI="What date?" -> User="Tomorrow" => intent = "BOOKING"
-       
-    2. **NEW INTENT:** If the user ignores the question or changes the topic, classify as a new intent.
-       
-    INTENT CATEGORIES: [BOOKING, CAPACITY, HISTORY, CHITCHAT]
-    
-    LANGUAGE: Detect the language of the user's input. Use ISO 639-1 codes (e.g., "en", "fr", "es", "ar").
-    
-    Return ONLY valid JSON: {{"intent": "CATEGORY", "language": "xx"}}
-    """
+    system_prompt = get_system_prompt(history_str, active_route)
     
     response = llm.invoke([
         SystemMessage(content=system_prompt),
