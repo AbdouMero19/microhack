@@ -88,25 +88,38 @@ def communicate_with_user(
     }
 
 
+@tool
 def get_bookings_by_user(
     user_id: str,
+    user_role: str = "CARRIER",
     status: Optional[str] = None,
     terminal_id: Optional[str] = None,
-    carrier_id: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
 ):
     """
-    Fetch bookings from the backend API.
-    Backend enforces role-based access and filtering.
+    Fetch the current user's bookings from the backend API.
+    The user is identified automatically via authentication cookies.
+
+    Args:
+        status: Filter by booking status. Must be one of: PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED (UPPERCASE).
+        terminal_id: Filter by terminal UUID.
+        start_date: Filter from date (YYYY-MM-DD format).
+        end_date: Filter to date (YYYY-MM-DD format).
+
+    Returns a list of bookings with id, status, date, time, terminal, and truck plate.
     """
     print("🔧 Tool called: get_bookings_by_user")
     base_url = _normalize_base_url()
 
+    # Normalize status to UPPERCASE to match backend Prisma enum
+    normalized_status = status.upper().strip() if status else None
+
     query = {
-        "status": status,
+        "userId": user_id ,
+        "role": user_role, 
+        "status": normalized_status,
         "terminalId": terminal_id,
-        "carrierId": carrier_id,
         "startDate": start_date,
         "endDate": end_date,
     }
@@ -125,19 +138,39 @@ def get_bookings_by_user(
         data = resp.json()
     except (requests.RequestException, ValueError) as exc:
         print(f"❌ get_bookings_by_user failed: {exc}")
-        return []
+        return "Failed to fetch bookings. Please try again."
+    bookings = data.get("bookings", []) 
 
-    bookings = data.get("bookings", []) if isinstance(data, dict) else []
+    if not bookings:
+        return "No bookings found matching your filters."
 
-    # Normalize to the minimal fields expected by the agent UI
+    # Normalize to useful fields for the LLM
     normalized = []
     for booking in bookings:
         booking_id = booking.get("id") or booking.get("bookingId") or "UNKNOWN"
+        b_status = booking.get("status", "UNKNOWN")
         time_slot = booking.get("timeSlot", {}) or {}
-        time_label = time_slot.get("startTime") or booking.get("time") or ""
-        normalized.append({"booking_id": booking_id, "time": time_label})
+        slot_date = time_slot.get("date", "")
+        # Extract just the date part if it's a full ISO datetime
+        if slot_date and "T" in str(slot_date):
+            slot_date = str(slot_date).split("T")[0]
+        start_time = time_slot.get("startTime", "")
+        end_time = time_slot.get("endTime", "")
+        terminal = booking.get("terminal", {}) or {}
+        terminal_name = terminal.get("name") or terminal.get("code") or ""
+        truck = booking.get("truck", {}) or {}
+        plate = truck.get("plateNumber", "")
 
-    return normalized
+        normalized.append(
+            f"- [{b_status}] {slot_date} {start_time}-{end_time} | Terminal: {terminal_name} | Truck: {plate} | ID: {booking_id}"
+        )
+
+    max_items = 15
+    total = len(normalized)
+    result = "\n".join(normalized[:max_items])
+    if total > max_items:
+        result += f"\n...and {total - max_items} more bookings."
+    return result
 
 
 def check_availability(terminal: str, date: str, time: str):

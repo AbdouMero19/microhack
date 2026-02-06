@@ -57,7 +57,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         system_prompt = get_system_prompt(user_role, "", "")
 
     # C. EXECUTION
-    llm = get_llm(model_type="medium")
+    llm = get_llm(model_type="large")
     llm_with_tools = llm.bind_tools(tools_to_bind)
     
     response = llm_with_tools.invoke([SystemMessage(content=system_prompt)] + state["messages"])
@@ -84,7 +84,10 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
                 result = communicate_with_user(**call["args"])
                 needs_followup = call["args"]["needs_followup"]
             elif t_name == "get_bookings_by_user":
-                result = get_bookings_by_user(**call["args"])
+                args = call["args"]
+                args["user_id"] = state.get("user_id", "guest")
+                args["user_role"] = state.get("user_role", "CARRIER")
+                result = get_bookings_by_user.invoke(args)
                     
                 
             tool_outputs.append(ToolMessage(content=str(result), tool_call_id=call["id"], name=t_name))
