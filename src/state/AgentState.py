@@ -12,5 +12,7 @@ class AgentState(TypedDict):
     # We use 'add_messages' so that when a node returns {"messages": [new_msg]},
     # it APPENDS to this list rather than deleting the old history.
     messages: Annotated[List[AnyMessage], add_messages]
-
+    
+    current_intent: Union[str, None]  # e.g., "booking", "capacity", "history", "chitchat"
+    draft_response: Union[str, None]  # For Guardian to fill in and return to user
     
