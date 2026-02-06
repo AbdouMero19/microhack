@@ -4,76 +4,13 @@ from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm
-from langchain_core.tools import tool
-from typing import List, Optional
 from src.prompts.bookingPrompts import get_system_prompt
-
-@tool
-def communicate_with_user(
-    message: str, 
-    needs_followup: bool, 
-    missing_fields: Optional[List[str]] = None
-):
-    """
-    Use this tool to send a message to the user.
-    
-    Args:
-        message: The text response to show the user.
-        needs_followup: Set to True if you are asking a question and need the user to reply (e.g., asking for a date). Set False if you are just giving information.
-        missing_fields: If needs_followup is True, list the specific fields you are waiting for (e.g., ["date", "truck_plate"]).
-    """
-    # This function doesn't need to 'do' anything. 
-    # It just returns its arguments so the Node can read them.
-    return {
-        "type": "communication",
-        "message": message,
-        "needs_followup": needs_followup,
-        "missing_fields": missing_fields or []
-    }
-
-# --- 1. TOOLS ---
-
-def get_bookings_by_user(user_id: str):
-    """Mock: Returns a small list of bookings for the user."""
-    return [
-        {"booking_id": "BK-1001", "time": "09:00"},
-        {"booking_id": "BK-1002", "time": "15:30"}
-    ]
-
-def check_availability(terminal: str, date: str, time: str):
-    """Internal Helper: Checks slot status."""
-    if time == "14:00": return "SLOT_FULL"
-    return "SLOT_AVAILABLE"
-
-def prepare_booking_form(date: str, time: str, truck_plate: str, terminal: str = "A"):
-    """
-    [CARRIER TOOL] Checks availability and triggers the UI form.
-    """
-    status = check_availability(terminal, date, time)
-    if status == "SLOT_FULL":
-        return json.dumps({
-        "ui_action": None,
-        "prefill": {}
-    })
-    
-    return json.dumps({
-        "ui_action": "OPEN_BOOKING_FORM",
-        "prefill": {"date": date, "time": time, "plate": truck_plate, "terminal": terminal}
-    })
-
-def get_terminal_schedule(date: str = "TODAY", terminal_id: str = "ALL"):
-    """
-    [OPERATOR TOOL] Returns the density schedule for the terminal.
-    Allows the operator to check 'Tomorrow' or specific dates.
-    """
-    # Mock Data
-    return f"""
-    --- SCHEDULE REPORT FOR {date} (Terminal {terminal_id}) ---
-    08:00 - 10:00: Light Traffic (3 Bookings)
-    10:00 - 12:00: Moderate (8 Bookings)
-    14:00 - 16:00: **CRITICAL** (Full Capacity - 20/20 Bookings)
-    16:00 - 18:00: Available
-    """
+from src.utils.booking_tools import (
+    communicate_with_user,
+    get_bookings_by_user,
+    prepare_booking_form,
+    get_terminal_schedule,
+)
 
 # --- 2. THE NODE ---
 
@@ -106,13 +43,18 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         print("   👤 Mode: CARRIER")
         
         # 1. Carriers get the Booking Form Tool
-        tools_to_bind = [prepare_booking_form, communicate_with_user]
+        tools_to_bind = [prepare_booking_form, communicate_with_user,get_bookings_by_user]
         
-        # 2. Carrier Prompt (Read-Only List + Form Prep)
-        bookings = get_bookings_by_user(user_id)
-        b_list = "\n".join([f"- {b['booking_id']} @ {b['time']}" for b in bookings]) if bookings else "No active bookings."
+        # # 2. Carrier Prompt (Read-Only List + Form Prep)
+        # bookings = get_bookings_by_user(user_id)
+        # max_items = 10
+        # total = len(bookings)
+        # visible = bookings[:max_items]
+        # b_list = "\n".join([f"- {b['booking_id']} @ {b['time']}" for b in visible]) if visible else "No active bookings."
+        # if total > max_items:
+        #     b_list += f"\n...and {total - max_items} more. Ask for more details if needed."
         
-        system_prompt = get_system_prompt(user_role, b_list, "")
+        system_prompt = get_system_prompt(user_role, "", "")
 
     # C. EXECUTION
     llm = get_llm(model_type="medium")
@@ -141,6 +83,9 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             elif t_name == "communicate_with_user":
                 result = communicate_with_user(**call["args"])
                 needs_followup = call["args"]["needs_followup"]
+            elif t_name == "get_bookings_by_user":
+                result = get_bookings_by_user(**call["args"])
+                    
                 
             tool_outputs.append(ToolMessage(content=str(result), tool_call_id=call["id"], name=t_name))
             

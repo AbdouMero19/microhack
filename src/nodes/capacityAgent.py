@@ -1,68 +1,13 @@
-from typing import Optional, List , Literal
+from typing import Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
-from langchain_core.tools import tool
 from src.models.model import get_llm
 from src.prompts.capacityPrompts import get_system_prompt
-
-
-@tool
-def communicate_with_user(
-    message: str, 
-    needs_followup: bool, 
-    missing_fields: Optional[List[str]] = None
-):
-    """
-    Use this tool to send a message to the user.
-    
-    Args:
-        message: The text response to show the user.
-        needs_followup: Set to True if you need the user to clarify (e.g., which terminal). Set False if just giving info.
-        missing_fields: If needs_followup is True, list what you need (e.g., ["terminal_id"]).
-    """
-    return {
-        "type": "communication",
-        "message": message,
-        "needs_followup": needs_followup,
-        "missing_fields": missing_fields or []
-    }
-
-# --- 1. THE SUMMARY FUNCTION (Context) ---
-def get_capacity_summary():
-    """
-    Fast snapshot of the whole port. 
-    Injected into System Prompt.
-    """
-    return {
-        "A": "CRITICAL (98%)", 
-        "B": "NORMAL (40%)",
-        "C": "WARNING (85%)"
-    }
-
-# --- 2. THE DETAIL TOOL (Action) ---
-def get_terminal_details(terminal_id: str):
-    """
-    Fetches deep analytics for ONE specific terminal.
-    Call this ONLY if the user asks for specific details or explanation.
-    """
-    # Mock Database Logic
-    details_db = {
-        "A": {
-            "queue_trucks": 24,
-            "wait_time": "2 hours",
-            "alert": "Gantry Crane Breakdown",
-            "recommendation": "Reroute to Terminal B"
-        },
-        "B": {
-            "queue_trucks": 0,
-            "wait_time": "0 min",
-            "alert": "None",
-            "recommendation": "Open for business"
-        }
-    }
-    # Return details or error if ID not found
-    terminal_id = terminal_id.upper()
-    return str(details_db.get(terminal_id, "No data available."))
+from src.utils.capacity_tools import (
+    communicate_with_user,
+    get_capacity_summary,
+    get_terminal_details,
+)
 
 # --- 3. THE NODE LOGIC ---
 def capacity_node(state) -> Command[Literal["GUARDIAN"]]:

@@ -1,8 +1,10 @@
+import datetime
 def get_system_prompt(user_role: str, bookings_list: str, todays_data: str) -> str:
     """Builds the booking agent system prompt based on role."""
     if user_role == "OPERATOR":
         return f"""
         You are the Terminal Operations Assistant.
+        the current datetime : {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
         
         CURRENT STATUS (TODAY):
         {todays_data}
@@ -15,9 +17,7 @@ def get_system_prompt(user_role: str, bookings_list: str, todays_data: str) -> s
 
     return f"""
     You are the Booking Assistant for a Truck Carrier.
-    
-    YOUR BOOKINGS:
-    {bookings_list}
+    the current datetime : {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     
     YOUR ROLE:
     1. Answer questions about the user's existing bookings.
