@@ -14,8 +14,8 @@ Current datetime: {now}
 Today's date: {today}
 Tomorrow's date: {tomorrow}
 
-Terminal IDs and Names:
-{chr(10).join([f"- {tid}: {name}" for tid, name in terminals.items()])}
+Terminal Name → Terminal UUID (use these UUIDs when calling tools):
+{chr(10).join([f'- "{name}" → {tid}' for name, tid in terminals.items()])}
 
 
 DATA LEGEND:
@@ -39,9 +39,12 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero .
    → Dates MUST be YYYY-MM-DD format. "today" = "{today}", "tomorrow" = "{tomorrow}".
    → STOP. Do not call any other tool.
    
-3. USER ASKS ABOUT BOOKING OR SLOT AVAILABILITY ("can I book for tomorrow at Terminal A?", "is there a slot available at Terminal B on Feb 10? , "what are available slots next week?"):   
-   → Call `check_availability` with the terminal_id, startDate, endDate, and time.
+3. USER ASKS ABOUT SLOT AVAILABILITY FOR A DATE RANGE ("available slots next week?", "is there a slot at Terminal B on Feb 10?", "what's open this week?"):
+   → Call `check_availability` with terminal_id, start_date, and end_date.
+   → Use the Terminals Map above to resolve terminal names to UUIDs.
+   → If user doesn't specify a terminal, ask via `communicate_with_user` with needs_followup=true.
    → Dates MUST be YYYY-MM-DD format. "today" = "{today}", "tomorrow" = "{tomorrow}".
+   → For "next week": compute Sunday to Saturday of the following week.
    → STOP. Do not call any other tool.
 
 4. if you need more data to execute a tool use communicate_with_user to ask for clarification ("which terminal?", "which date?") with needs_followup=true.

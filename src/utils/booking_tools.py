@@ -188,63 +188,112 @@ def get_bookings_by_user(
     return result
 
 @tool
-def check_availability(terminal: str, startDate: str, endDate: str, time: str):
-    """Checks slot availability via backend /api/slots/available."""
+def check_availability(terminal_id: str, start_date: str, end_date: str):
+    """Check slot availability for a terminal over a date range.
+    Returns a human-readable report of all available slots per day.
+
+    Args:
+        terminal_id: Terminal UUID (use get_terminals_map to resolve names to IDs).
+        start_date: Start date in YYYY-MM-DD format.
+        end_date: End date in YYYY-MM-DD format.
+
+    Returns a formatted string with available slots per day.
+    """
     print("🔧 Tool called: check_availability")
     base_url = _normalize_base_url()
 
     url = f"{base_url}/api/slots/available"
     params = {
-        "terminalId": terminal,
-        "startDate": startDate,
-        "endDate": endDate,
+        "terminalId": terminal_id,
+        "startDate": start_date,
+        "endDate": end_date,
     }
 
     headers, cookies = _get_auth()
 
     try:
         resp = requests.get(url, headers=headers, cookies=cookies, params=params, timeout=15)
+        if resp.status_code == 401:
+            if _refresh_tokens():
+                headers, cookies = _get_auth()
+                resp = requests.get(url, headers=headers, cookies=cookies, params=params, timeout=15)
         resp.raise_for_status()
         data = resp.json()
     except (requests.RequestException, ValueError) as exc:
         print(f"❌ check_availability failed: {exc}")
-        return "SLOT_UNAVAILABLE"
+        return "Failed to check availability. Please try again."
 
     if not isinstance(data, dict):
-        return "SLOT_UNAVAILABLE"
+        return "No availability data returned."
 
     availability = data.get("availability", [])
-    if not isinstance(availability, list):
-        return "SLOT_UNAVAILABLE"
+    if not isinstance(availability, list) or not availability:
+        return "No availability data found for the given dates."
 
-    # Find the matching day
+    output = [f"--- AVAILABILITY REPORT: {start_date} to {end_date} ---"]
+
     for day in availability:
-        if day.get("date") != date:
+        day_date = day.get("date", "unknown")
+
+        if day.get("isClosed"):
+            output.append(f"\n📅 {day_date}: ❌ TERMINAL CLOSED")
             continue
 
-        # If the terminal is closed for the date
-        if day.get("isClosed"):
-            return "TERMINAL_CLOSED"
-
         slots = day.get("slots", [])
-        if not isinstance(slots, list):
-            return "SLOT_UNAVAILABLE"
+        if not isinstance(slots, list) or not slots:
+            output.append(f"\n📅 {day_date}: No slots configured.")
+            continue
 
-        # Match the requested start time (HH:mm)
+        total_capacity = 0
+        total_available = 0
+        full_slots = []
+        low_slots = []   # < 30% remaining
+        best_slot = None
+        best_avail = 0
+
+        slot_lines = []
         for slot in slots:
-            start_time = slot.get("startTime") or slot.get("start_time")
-            if start_time != time:
-                continue
+            s_time = slot.get("startTime") or slot.get("start_time", "")
+            e_time = slot.get("endTime") or slot.get("end_time", "")
+            is_avail = slot.get("isAvailable", True)
+            avail = slot.get("availableCapacity", slot.get("available", 0))
+            cap = slot.get("capacity", slot.get("maxCapacity", avail))
 
-            # Check availability and capacity
-            is_available = slot.get("isAvailable", True)
-            available_capacity = slot.get("availableCapacity", 0)
+            total_capacity += cap
+            total_available += avail if (is_avail and avail > 0) else 0
 
-            if is_available and available_capacity > 0:
-                return "SLOT_AVAILABLE"
-            return "SLOT_FULL"
+            if not is_avail or avail <= 0:
+                full_slots.append(f"{s_time}-{e_time}")
+                slot_lines.append(f"  {s_time}-{e_time} | FULL ❌")
+            else:
+                pct = (avail / cap * 100) if cap > 0 else 0
+                if pct < 30:
+                    low_slots.append(f"{s_time}-{e_time} ({avail}/{cap})")
+                    slot_lines.append(f"  {s_time}-{e_time} | {avail}/{cap} slots ⚠️")
+                else:
+                    slot_lines.append(f"  {s_time}-{e_time} | {avail}/{cap} slots ✅")
 
-    return "SLOT_UNAVAILABLE"
+                if avail > best_avail:
+                    best_avail = avail
+                    best_slot = f"{s_time}-{e_time}"
+
+        # Day summary header
+        saturation = ((total_capacity - total_available) / total_capacity * 100) if total_capacity > 0 else 0
+        status_icon = "🟢" if saturation < 50 else ("🟡" if saturation < 80 else "🔴")
+        output.append(f"\n📅 {day_date} — {status_icon} {saturation:.0f}% booked | {total_available}/{total_capacity} slots free")
+
+        # Slot details
+        output.extend(slot_lines)
+
+        # Day insights
+        if best_slot:
+            output.append(f"  💡 Best slot: {best_slot} ({best_avail} available)")
+        if full_slots:
+            output.append(f"  ⛔ Full: {', '.join(full_slots)}")
+        if low_slots:
+            output.append(f"  ⚠️ Low availability: {', '.join(low_slots)}")
+
+    return "\n".join(output)
 
 @tool
 def prepare_booking_form(date: str, time: str, terminal: str):

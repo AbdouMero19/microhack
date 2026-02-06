@@ -15,9 +15,11 @@ RULES
 2) Otherwise, classify new intent.
 
 INTENTS (choose one): BOOKING, CAPACITY, CHITCHAT
-- BOOKING: bookings, schedules, carrier bookings, booking creation.
-- CAPACITY: terminal status, density, slots, wait times.
+- BOOKING: creating a booking, viewing my bookings, booking status, cancel booking.
+- CAPACITY: available time slots, terminal status, density, capacity, slot availability, wait times, schedule overview.
 - CHITCHAT: greetings, thanks, or off-topic.
+
+IMPORTANT: "available slots", "available time slots", "what slots are open", "capacity" → always CAPACITY, never BOOKING.
 
 LANGUAGE: Use ISO 639-1 codes (e.g., "en", "fr", "es", "ar").
 
