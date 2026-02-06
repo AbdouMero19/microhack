@@ -2,3 +2,4 @@ venv
 .env
 pychache/
 __pycache__/
+.langgraph_api

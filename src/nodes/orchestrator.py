@@ -1,10 +1,43 @@
+import json
 from typing import Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, HumanMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm
+from src.prompts.orchestratorPrompts import get_system_prompt
 
-def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY", "HISTORY", "GUARDIAN"]]:
+
+def classify_intent_and_language(user_msg: str, history_str: str, active_route: str) -> dict:
+    """
+    Uses the small LLM to classify intent AND detect language in a single call.
+    Returns {"intent": "BOOKING", "language": "en"}
+    """
+    llm = get_llm(model_type="small")
+    
+    system_prompt = get_system_prompt(history_str, active_route)
+    
+    response = llm.invoke([
+        SystemMessage(content=system_prompt),
+        HumanMessage(content=user_msg)
+    ])
+    
+    raw = response.content.strip()
+    
+    # Parse the JSON response
+    try:
+        parsed = json.loads(raw)
+        return {
+            "intent": parsed.get("intent", "CHITCHAT").strip().upper(),
+            "language": parsed.get("language", "en").strip().lower()
+        }
+    except json.JSONDecodeError:
+        # Fallback: treat the whole response as an intent (backward compat)
+        return {
+            "intent": raw.upper(),
+            "language": "en"
+        }
+
+def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY", "GUARDIAN"]]:
     """
     1. Analyzes the user's input to determine Intent.
     2. Routes to the specific specialist agent.
@@ -13,71 +46,42 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     """
     print("🧠 Orchestrator: Analyzing user intent...")
     
-    # Check if we're returning from clarification
-    if state.get("awaiting_clarification") and state.get("previous_agent"):
-        previous_agent = state["previous_agent"]
-        print(f"🔄 Returning to {previous_agent} agent after clarification...")
-        
-        # Clear clarification state and route back
-        return Command(
-            update={
-                "awaiting_clarification": False,
-                "clarification_type": None,
-                "previous_agent": None
-            },
-            goto=previous_agent
-        )
+    active_route = state.get("route_lock", "NONE")
     
-    # 1. Get the latest user message
+    # 1. Get the latest user message + recent history
+    recent_messages = state["messages"][-5:] 
+    history_str = "\n".join([f"{m.type.upper()}: {m.content}" for m in recent_messages])
     user_msg = state["messages"][-1].content
     
-    # 2. Setup the Classifier LLM (Small model is fast & cheap)
-    llm = get_llm(model_type="small")
+    # 2. Classify intent AND detect language in one LLM call
+    classification = classify_intent_and_language(user_msg, history_str, active_route)
     
-    system_prompt = """
-    You are the Router for a Port Logistics System.
-    Analyze the user's input and classify it into EXACTLY one of these categories:
-    
-    - BOOKING: Creating, modifying, cancelling, or checking specific booking IDs.
-    - CAPACITY: Checking terminal slots, saturation, or gate availability.
-    - HISTORY: Asking about past logs, truck entry times, or audit trails.
-    - CHITCHAT: Greetings, "thank you", or off-topic questions.
-    
-    Return ONLY the category name. Do not add punctuation.
-    """
-    
-    # 3. Invoke LLM
-    response = llm.invoke([
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_msg)
-    ])
-    
-    intent = response.content.strip().upper()
-    print(f"👉 Intent Detected: {intent}")
+    intent = classification["intent"]
+    language = classification["language"]
+    print(f"👉 Intent Detected: {intent} | Language: {language}")
 
     # 4. Routing Logic
     
     # CASE A: Booking Questions -> Booking Agent
     if "BOOKING" in intent:
         return Command(
-            # We can optionally update state here if needed
-            update={"current_intent": "booking"},
+            update={"current_intent": "booking", "language_detected": language},
             goto="BOOKING"
         )
         
     # CASE B: Capacity/Slot Questions -> Capacity Agent
     elif "CAPACITY" in intent:
         return Command(
-            update={"current_intent": "capacity"},
+            update={"current_intent": "capacity", "language_detected": language},
             goto="CAPACITY"
         )
 
-    # CASE C: History/Logs -> History Agent
-    elif "HISTORY" in intent:
-        return Command(
-            update={"current_intent": "history"},
-            goto="HISTORY"
-        )
+    # # CASE C: History/Logs -> History Agent
+    # elif "HISTORY" in intent:
+    #     return Command(
+    #         update={"current_intent": "history", "language_detected": language},
+    #         goto="HISTORY"
+    #     )
         
     # CASE D: Greetings/Chitchat -> Skip Workers, Go to Guardian
     # We pre-fill the 'draft_response' so the Guardian just has to format it.
@@ -86,7 +90,8 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
         return Command(
             update={
                 "draft_response": "Hello! I am the Port Logistics Assistant. I can help you with Bookings, Terminal Capacity, and Passage History. How can I assist you today?",
-                "current_intent": "general"
+                "current_intent": "general",
+                "language_detected": language
             },
             goto="GUARDIAN"
         )

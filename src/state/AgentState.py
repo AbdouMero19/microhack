@@ -1,7 +1,6 @@
-from typing import TypedDict, Annotated, List, Union
+from typing import Any, Literal, TypedDict, Annotated, List, Union,Dict
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
-from typing import Dict
 
 class AgentState(TypedDict):
     """
@@ -14,9 +13,14 @@ class AgentState(TypedDict):
     messages: Annotated[List[AnyMessage], add_messages]
 
     current_intent: Union[str, None]  # e.g., "booking", "capacity", "history", "chitchat"
+    language_detected: Union[str, None]  # e.g., "en", "es", "fr"
     draft_response: Union[str, None]  # For Guardian to fill in and return to user
     
     # Clarification handling
-    awaiting_clarification: bool
-    clarification_type: Union[str, None]  # Which agent needs clarification
-    previous_agent: Union[str, None]  # Which agent to return to after clarification
+    route_lock: Union[str, None]  # To lock routing to a specific agent
+    
+    user_id: Union[str, None]  # To track user-specific data (e.g., bookings)
+    user_role: Literal["CARRIER", "OPERATOR", "ADMIN"]
+    thread_id: Union[str, None]  # To group related interactions
+    
+    ui_payload: Dict[str, Any]  # For sending structured data to the frontend (e.g., booking form details)
