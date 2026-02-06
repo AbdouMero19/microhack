@@ -1,4 +1,7 @@
+import os
+from pathlib import Path
 from langgraph.graph import StateGraph,START,END
+from langgraph.checkpoint.sqlite import SqliteSaver
 from src.nodes.bookingAgent import booking_agent_node
 from src.nodes.orchestrator import orchestrator_node
 from src.nodes.guardianAgent import guardian_node   
@@ -27,5 +30,9 @@ def build_agent_graph() -> StateGraph[AgentState]:
     
     return graph
 
+checkpoint_path = os.getenv("CHECKPOINT_DB_PATH", "src/db/checkpoints.sqlite")
+Path(os.path.dirname(checkpoint_path) or ".").mkdir(parents=True, exist_ok=True)
+checkpointer = SqliteSaver(checkpoint_path)
+
 builder = build_agent_graph()
-graph = builder.compile()
+graph = builder.compile(checkpointer=checkpointer)
