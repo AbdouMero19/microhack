@@ -9,8 +9,24 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     1. Analyzes the user's input to determine Intent.
     2. Routes to the specific specialist agent.
     3. Handles 'chitchat' by routing directly to Guardian with a pre-filled draft.
+    4. If returning from clarification, routes back to the previous agent.
     """
     print("🧠 Orchestrator: Analyzing user intent...")
+    
+    # Check if we're returning from clarification
+    if state.get("awaiting_clarification") and state.get("previous_agent"):
+        previous_agent = state["previous_agent"]
+        print(f"🔄 Returning to {previous_agent} agent after clarification...")
+        
+        # Clear clarification state and route back
+        return Command(
+            update={
+                "awaiting_clarification": False,
+                "clarification_type": None,
+                "previous_agent": None
+            },
+            goto=previous_agent
+        )
     
     # 1. Get the latest user message
     user_msg = state["messages"][-1].content
