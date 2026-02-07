@@ -1,4 +1,4 @@
-from typing import Any, Literal, TypedDict, Annotated, List, Union,Dict
+from typing import Any, Literal, TypedDict, Annotated, List, Union, Dict, Optional
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
@@ -26,4 +26,5 @@ class AgentState(TypedDict):
     user_role: Literal["CARRIER", "OPERATOR", "ADMIN"]
     thread_id: Union[str, None]  # To group related interactions
     
-    ui_payload: Dict[str, Any]  # For sending structured data to the frontend (e.g., booking form details)
+    # UI payload — None by default, only set when prepare_booking_form tool is used
+    ui_payload: Optional[Dict[str, Any]]  # None = no form, non-null = booking form data for frontend

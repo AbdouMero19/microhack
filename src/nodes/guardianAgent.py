@@ -101,11 +101,9 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__", "BOOKING", "C
         "messages": [AIMessage(content=final_content)],
         "draft_response": None,
         "route_lock": route_lock,
+        # Always explicitly set ui_payload: non-null only when booking form was triggered
+        "ui_payload": ui_payload if ui_payload else None,
     }
-    
-    # Preserve UI payload if present (e.g., booking form trigger)
-    if ui_payload:
-        update["ui_payload"] = ui_payload
     
     # F. AUDIT LOG (placeholder - connect to DB/logging in production)
     print(f"   📋 Audit: intent={intent}, role={user_role}, response_length={len(final_content)}")
