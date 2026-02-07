@@ -35,6 +35,8 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero (unless pure 
    → For a single day: set start_date AND end_date to the same value.
    → Status MUST be UPPERCASE: PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED.
    → If user says "my bookings" with no filters, call with no arguments to get all.
+   → if the user doesn't specify a date default to outputing 7 days of bookings starting from today.
+   → if the user doesn't specify the terminal default to all terminals.
    → STOP. Do not call any other tool.
 
 2. USER WANTS TO CREATE A BOOKING:

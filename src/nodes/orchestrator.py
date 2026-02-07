@@ -66,20 +66,24 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     print(f"👉 Intent Detected: {intent} | Language: {language}")
 
     # 3. Check if returning from a completed sub-intent (multi-intent continuation)
+    valid_nodes = {"BOOKING", "CAPACITY"}
     pending = state.get("pending_intents", []) or []
     if pending and intent not in ("MULTI", "BOOKING", "CAPACITY", "CHITCHAT"):
         # Orchestrator was re-entered after Guardian; pop next pending intent
         next_intent = pending[0]
         remaining = pending[1:]
-        print(f"🔄 Multi-intent continuation: processing {next_intent} (remaining: {remaining})")
-        return Command(
-            update={
-                "current_intent": next_intent.lower(),
-                "language_detected": language,
-                "pending_intents": remaining,
-            },
-            goto=next_intent
-        )
+        if next_intent in valid_nodes:
+            print(f"🔄 Multi-intent continuation: processing {next_intent} (remaining: {remaining})")
+            return Command(
+                update={
+                    "current_intent": next_intent.lower(),
+                    "language_detected": language,
+                    "pending_intents": remaining,
+                },
+                goto=next_intent
+            )
+        else:
+            print(f"⚠️ Skipping invalid pending intent: {next_intent}")
 
     # 4. Routing Logic
 

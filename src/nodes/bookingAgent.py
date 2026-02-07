@@ -1,12 +1,12 @@
 import json
-from typing import Literal, List
+from typing import Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from src.state.AgentState import AgentState
 from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.bookingPrompts import get_system_prompt
+from src.utils.common_tools import communicate_with_user
 from src.utils.booking_tools import (
-    communicate_with_user,
     get_bookings_by_user,
     prepare_booking_form,
     get_terminal_schedule,
@@ -35,7 +35,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         
         # 2. Operator Prompt
         # We inject TODAY's schedule immediately so simple questions are zero-shot.
-        todays_data = get_terminal_schedule("TODAY")
+        todays_data = get_terminal_schedule.invoke({"date": "TODAY"})
         
         system_prompt = get_system_prompt(user_role, "", todays_data)
         
@@ -48,7 +48,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         system_prompt = get_system_prompt(user_role, "", "")
 
     # C. EXECUTION
-    llm = get_llm(model_type="large")
+    llm = get_llm(model_type="medium")
     llm_with_tools = llm.bind_tools(tools_to_bind)
     
     _rate_limit_wait()
@@ -78,6 +78,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             args = call["args"]
             args["user_id"] = state.get("user_id", "guest")
             args["user_role"] = state.get("user_role", "CARRIER")
+            print(f"   📋 Fetching bookings for user_id={args['user_id']} with role={args['user_role']}")
             result = get_bookings_by_user.invoke(args)
         else:
             result = f"Unknown tool: {t_name}"

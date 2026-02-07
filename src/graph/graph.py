@@ -1,7 +1,7 @@
 import os
 from psycopg import Connection
 from psycopg.rows import dict_row
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import StateGraph, START
 from langgraph.checkpoint.postgres import PostgresSaver
 from src.nodes.bookingAgent import booking_agent_node
 from src.nodes.orchestrator import orchestrator_node
@@ -13,11 +13,11 @@ from dotenv import load_dotenv, find_dotenv
 load_dotenv(find_dotenv())
 
 def get_checkpointer():
-    if os.getenv("CI") == "true":
-        return InMemorySaver()
+    # if os.getenv("CI") == "true":
+    #     return InMemorySaver()
     db_url = os.getenv(
         "CHECKPOINT_DB_URL",
-        "postgresql://postgres:postgres@localhost:5432/microhack_checkpoints?sslmode=disable",
+        "postgresql://postgres:123456789@localhost:5432/microhack_checkpoints",
     )
     conn = Connection.connect(
         db_url, autocommit=True, prepare_threshold=0, row_factory=dict_row
@@ -45,7 +45,3 @@ def build_agent_graph(checkpointer) -> StateGraph[AgentState]:
     
     # Compile graph with proper checkpointer
     return graph.compile(checkpointer=checkpointer)
-    
-
-# 2️⃣ Build and compile the graph
-graph = build_agent_graph(get_checkpointer())

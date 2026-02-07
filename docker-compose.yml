@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: 123456789
       POSTGRES_DB: microhack_checkpoints
     ports:
-      - "0.0.0.0:8888:5432"
+      - "0.0.0.0:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -52,12 +52,12 @@ services:
           memory: 2G
     environment:
       # PostgreSQL — uses Docker service name "postgres" as host
-      CHECKPOINT_DB_URL: postgresql://postgres:123456789@postgres:5432/microhack_checkpoints?sslmode=disable
+      CHECKPOINT_DB_URL: postgresql://postgres:123456789@postgres:5432/microhack_checkpoints
       # Backend API — use host.docker.internal if backend runs on host machine
       API_BASE_URL: ${API_BASE_URL}
       # Auth credentials for auto-login to the backend
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@apcs-port.dz}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@APCS2026!}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@apcs.dz}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-adminadmin2026}
       # Pass through from host .env
       MISTRAL_API_KEY: ${MISTRAL_API_KEY}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}

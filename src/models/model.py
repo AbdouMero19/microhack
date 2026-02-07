@@ -28,16 +28,25 @@ def _rate_limit_wait():
             time.sleep(wait)
         _last_call_time = time.time()
 
-def get_llm(model_type="medium"):
+def get_llm(model_type="medium", temperature=None):
     """
     Returns a cached Mistral LLM instance.
     Reuses the same instance for the same model_type to avoid overhead.
+    
+    Temperature defaults:
+      - small/medium: 0.1 (deterministic — classification, tool calling)
+      - large: 0.3
     """
     global _llm_cache
     
+    # Build cache key from both model_type and temperature
+    default_temp = 0.3 if model_type == "large" else 0.1
+    temp = temperature if temperature is not None else default_temp
+    cache_key = f"{model_type}_{temp}"
+    
     with _llm_lock:
-        if model_type in _llm_cache:
-            return _llm_cache[model_type]
+        if cache_key in _llm_cache:
+            return _llm_cache[cache_key]
     
     # Map model types to Mistral model names
     if model_type == "small":
@@ -49,17 +58,17 @@ def get_llm(model_type="medium"):
     else:
         model_name = "mistral-medium-latest"
 
-    print(f"🔌 Loading LLM: {model_name} (will be cached)")
+    print(f"Loading LLM: {model_name} (temp={temp}, cached as {cache_key})")
 
     llm = ChatMistralAI(
         model=model_name,
-        temperature=0.5,
+        temperature=temp,
         mistral_api_key=os.getenv("MISTRAL_API_KEY"),
         max_retries=3,
         timeout=90
     )
 
     with _llm_lock:
-        _llm_cache[model_type] = llm
+        _llm_cache[cache_key] = llm
     
     return llm

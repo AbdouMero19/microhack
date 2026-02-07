@@ -3,8 +3,8 @@ from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.capacityPrompts import get_system_prompt
+from src.utils.common_tools import communicate_with_user
 from src.utils.capacity_tools import (
-    communicate_with_user,
     get_capacity_summary,
     get_terminals_map,
     get_terminal_details,
@@ -17,7 +17,7 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     terminals_map = get_terminals_map.invoke({})
 
     # B. Setup LLM & Tools
-    llm = get_llm(model_type="large")
+    llm = get_llm(model_type="medium")
     llm_with_tools = llm.bind_tools([check_availability, get_terminal_details, communicate_with_user, get_capacity_summary])
     print(f"   📋 Available terminals: {list(terminals_map.keys())}")
 
@@ -74,7 +74,8 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
         return Command(
             update={
                 "messages": [ai_msg] + tool_outputs + [final_response],
-                "draft_response": final_response.content
+                "draft_response": final_response.content,
+                "route_lock": None
             },
             goto="GUARDIAN"
         )
@@ -83,7 +84,8 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     return Command(
         update={
             "messages": [ai_msg],
-            "draft_response": ai_msg.content
+            "draft_response": ai_msg.content,
+            "route_lock": None
         },
         goto="GUARDIAN"
     )

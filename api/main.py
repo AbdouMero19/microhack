@@ -9,6 +9,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from langchain_core.messages import HumanMessage, AIMessage
 from dotenv import load_dotenv, find_dotenv
+load_dotenv(find_dotenv())
 
 
 project_root = Path(__file__).resolve().parents[1]
@@ -17,28 +18,20 @@ if str(project_root) not in sys.path:
 
 from src.graph.graph import build_agent_graph , get_checkpointer
 from src.utils.auth_tools import login_and_store_tokens
-from src.utils.token_store import clear_tokens, load_tokens
+from src.utils.token_store import clear_tokens
 
-load_dotenv(find_dotenv())
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Reset runtime tokens on server start
+    # Authenticate on startup
+    admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs.dz")
+    admin_password = os.getenv("ADMIN_PASSWORD", "adminadmin2026")
+    api_base = os.getenv("API_BASE_URL", "NOT SET")
+    print(f"[API Lifespan] email={admin_email}, API_BASE_URL={api_base}")
     clear_tokens()
-
-    tokens = load_tokens()
-    access_token = (tokens.get("API_ACCESS_TOKEN") or os.getenv("API_ACCESS_TOKEN", "")).strip()
-    refresh_token = (tokens.get("API_REFRESH_TOKEN") or os.getenv("API_REFRESH_TOKEN", "")).strip()
-    csrf_token = (tokens.get("API_CSRF_TOKEN") or os.getenv("API_CSRF_TOKEN", "")).strip()
-
-    if not (access_token and refresh_token and csrf_token):
-        admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs-port.dz")
-        admin_password = os.getenv("ADMIN_PASSWORD", "Admin@APCS2026!")
-        ok = login_and_store_tokens(admin_email, admin_password)
-        if not ok:
-            print("Warning: Login failed. Requests may be unauthorized.")
-    else:
-        print("Using existing auth tokens from .env")
+    ok = login_and_store_tokens(admin_email, admin_password)
+    if not ok:
+        print("Warning: Login failed. Requests may be unauthorized.")
 
     app.state.graph = build_agent_graph(get_checkpointer())
     yield
@@ -63,11 +56,8 @@ class ChatRequest(BaseModel):
 
 
 class ResponseBlock(BaseModel):
-    type: str = Field(..., description="Block type: 'message' or 'table'")
-    text: Optional[str] = Field(default=None, description="Text content (for 'message' blocks)")
-    title: Optional[str] = Field(default=None, description="Table title (for 'table' blocks)")
-    columns: Optional[list] = Field(default=None, description="Column headers (for 'table' blocks)")
-    rows: Optional[list] = Field(default=None, description="Table rows (for 'table' blocks)")
+    type: str = Field(..., description="Block type: always 'message' for markdown content")
+    text: Optional[str] = Field(default=None, description="Markdown text content")
 
 
 class ChatResponse(BaseModel):
@@ -104,14 +94,8 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
         else:
             assistant_message = str(last_msg)
 
-        # Try to parse structured blocks from the message
-        import json as _json
-        try:
-            parsed = _json.loads(assistant_message)
-            if "blocks" in parsed and isinstance(parsed["blocks"], list):
-                blocks = parsed["blocks"]
-        except (_json.JSONDecodeError, TypeError):
-            blocks = [{"type": "message", "text": assistant_message}]
+        # Wrap markdown response as a single message block
+        blocks = [{"type": "message", "text": assistant_message}]
 
     return ChatResponse(
         message=assistant_message,

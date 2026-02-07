@@ -1,35 +1,9 @@
-import json
-from typing import Literal, Optional, List
+from typing import Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, AIMessage
-from pydantic import BaseModel, Field
 from src.state.AgentState import AgentState
 from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.guardianPrompts import get_system_prompt, get_system_prompt_form_generation
-
-
-# ── Pydantic schema for structured LLM output ──
-
-class MessageBlock(BaseModel):
-    """A plain text chat message block."""
-    type: Literal["message"] = "message"
-    text: str = Field(description="The message text. Use <b>, <i>, <br> for formatting and emoji for status indicators.")
-
-class TableBlock(BaseModel):
-    """A structured table block for tabular data."""
-    type: Literal["table"] = "table"
-    title: str = Field(description="Short title describing the table content.")
-    columns: List[str] = Field(description="Column header names.")
-    rows: List[List[str]] = Field(description="Table rows, each row is a list of string values matching the columns.")
-
-class GuardianResponse(BaseModel):
-    """Structured response containing one or more blocks for the chat UI."""
-    blocks: List[dict] = Field(
-        description="Array of response blocks. Each block must have a 'type' field: "
-                    "'message' (with 'text') or 'table' (with 'title', 'columns', 'rows'). "
-                    "Use 'message' for text, greetings, follow-ups. Use 'table' for lists of slots, bookings, capacity data. "
-                    "You can mix both types."
-    )
 
 
 # --- 1. PERMISSION RULES ---
@@ -64,7 +38,7 @@ def check_permission(user_role: str, intent: str) -> bool:
 
 # --- 2. THE NODE ---
 
-def guardian_node(state: AgentState) -> Command[Literal["__end__", "ORCHESTRATOR"]]:
+def guardian_node(state: AgentState) -> Command[Literal["__end__", "BOOKING", "CAPACITY"]]:
     """
     The Guardian is the FINAL node before responding to the user.
     
@@ -106,33 +80,26 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__", "ORCHESTRATOR
         draft = "I'm sorry, I couldn't process your request. Could you rephrase that?"
     
     # D. POLISH & FORMAT RESPONSE
-    llm = get_llm(model_type="medium")
-    structured_llm = llm.with_structured_output(GuardianResponse)
+    llm = get_llm(model_type="small")
     
     if ui_payload:
         system_prompt = get_system_prompt_form_generation(draft, language, user_role, intent, ui_payload)
     else:
         system_prompt = get_system_prompt(draft, language, user_role, intent)
     
-    try:
-        _rate_limit_wait()
-        result: GuardianResponse = structured_llm.invoke([SystemMessage(content=system_prompt)])
-        structured = result.model_dump()
-    except Exception as e:
-        print(f"   ⚠️ Structured output failed ({e}), using fallback")
-        structured = {"blocks": [{"type": "message", "text": draft}]}
+    _rate_limit_wait()
+    result = llm.invoke([SystemMessage(content=system_prompt)])
+    final_content = result.content.strip()
     
-    final_content = json.dumps(structured, ensure_ascii=False)
-    
-    print(f"   ✅ Guardian approved response ({len(final_content)} chars, {len(structured['blocks'])} blocks)")
+    print(f"   ✅ Guardian approved response ({len(final_content)} chars)")
     
     # E. BUILD FINAL STATE UPDATE
+    # route_lock is set by agents: "BOOKING"/"CAPACITY" for followup, None otherwise
     route_lock = state.get("route_lock", None)
     
     update = {
         "messages": [AIMessage(content=final_content)],
-        "draft_response": None,  # Clear draft after use
-        # Only preserve route_lock if an agent explicitly set it (for follow-up questions)
+        "draft_response": None,
         "route_lock": route_lock,
     }
     
@@ -145,16 +112,21 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__", "ORCHESTRATOR
     
     # G. CHECK FOR PENDING INTENTS (multi-intent continuation)
     pending = state.get("pending_intents", []) or []
+    valid_targets = {"BOOKING", "CAPACITY"}
     if pending and not route_lock:
         next_intent = pending[0]
         remaining = pending[1:]
-        print(f"   🔄 Pending intents remaining: {pending} → routing to {next_intent}")
-        update["pending_intents"] = remaining
-        update["current_intent"] = next_intent.lower()
-        return Command(
-            update=update,
-            goto=next_intent
-        )
+        if next_intent in valid_targets:
+            print(f"   🔄 Pending intents remaining: {pending} → routing to {next_intent}")
+            update["pending_intents"] = remaining
+            update["current_intent"] = next_intent.lower()
+            return Command(
+                update=update,
+                goto=next_intent
+            )
+        else:
+            print(f"   ⚠️ Skipping invalid pending intent: {next_intent}")
+            update["pending_intents"] = remaining
     
     return Command(
         update=update,
