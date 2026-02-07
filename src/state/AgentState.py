@@ -19,6 +19,9 @@ class AgentState(TypedDict):
     # Clarification handling
     route_lock: Union[str, None]  # To lock routing to a specific agent
     
+    # Multi-intent handling
+    pending_intents: List[str]  # Queue of intents still to be processed (e.g., ["BOOKING"] after CAPACITY is done)
+    
     user_id: Union[str, None]  # To track user-specific data (e.g., bookings)
     user_role: Literal["CARRIER", "OPERATOR", "ADMIN"]
     thread_id: Union[str, None]  # To group related interactions

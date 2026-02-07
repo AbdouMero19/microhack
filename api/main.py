@@ -62,8 +62,17 @@ class ChatRequest(BaseModel):
     thread_id: Optional[str] = Field(default=None, description="Conversation thread id")
 
 
+class ResponseBlock(BaseModel):
+    type: str = Field(..., description="Block type: 'message' or 'table'")
+    text: Optional[str] = Field(default=None, description="Text content (for 'message' blocks)")
+    title: Optional[str] = Field(default=None, description="Table title (for 'table' blocks)")
+    columns: Optional[list] = Field(default=None, description="Column headers (for 'table' blocks)")
+    rows: Optional[list] = Field(default=None, description="Table rows (for 'table' blocks)")
+
+
 class ChatResponse(BaseModel):
-    message: str
+    message: str = Field(..., description="Raw message content (JSON string of blocks)")
+    blocks: list[ResponseBlock] = Field(default=[], description="Structured response blocks for frontend rendering")
     thread_id: str
     ui_payload: Optional[Dict[str, Any]] = None
     route_lock: Optional[str] = None
@@ -87,6 +96,7 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
     result = app.state.graph.invoke(input_state, config={"configurable": {"thread_id": thread_id}})
 
     assistant_message = ""
+    blocks = []
     if result.get("messages"):
         last_msg = result["messages"][-1]
         if isinstance(last_msg, AIMessage):
@@ -94,8 +104,18 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
         else:
             assistant_message = str(last_msg)
 
+        # Try to parse structured blocks from the message
+        import json as _json
+        try:
+            parsed = _json.loads(assistant_message)
+            if "blocks" in parsed and isinstance(parsed["blocks"], list):
+                blocks = parsed["blocks"]
+        except (_json.JSONDecodeError, TypeError):
+            blocks = [{"type": "message", "text": assistant_message}]
+
     return ChatResponse(
         message=assistant_message,
+        blocks=blocks,
         thread_id=thread_id,
         ui_payload=result.get("ui_payload"),
         route_lock=result.get("route_lock"),

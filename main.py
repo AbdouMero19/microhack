@@ -80,7 +80,28 @@ def run_cli() -> None:
         if result.get("messages"):
             last_msg = result["messages"][-1]
             if isinstance(last_msg, AIMessage):
-                print(f"Assistant: {last_msg.content}")
+                import json as _json
+                try:
+                    parsed = _json.loads(last_msg.content)
+                    if "blocks" in parsed:
+                        for block in parsed["blocks"]:
+                            if block["type"] == "message":
+                                # Strip HTML tags for CLI display
+                                import re
+                                text = re.sub(r'<[^>]+>', '', block["text"]).replace('&amp;', '&')
+                                print(f"Assistant: {text}")
+                            elif block["type"] == "table":
+                                print(f"\n  📊 {block.get('title', 'Data')}")
+                                cols = block.get("columns", [])
+                                print(f"  {' | '.join(cols)}")
+                                print(f"  {'-' * (sum(len(c) + 3 for c in cols))}")
+                                for row in block.get("rows", []):
+                                    print(f"  {' | '.join(str(v) for v in row)}")
+                                print()
+                    else:
+                        print(f"Assistant: {last_msg.content}")
+                except (_json.JSONDecodeError, TypeError):
+                    print(f"Assistant: {last_msg.content}")
 
         # Optional UI payload (forms, actions, etc.)
         if result.get("ui_payload"):

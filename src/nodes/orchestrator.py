@@ -26,10 +26,14 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
     # Parse the JSON response
     try:
         parsed = json.loads(raw)
-        return {
+        result = {
             "intent": parsed.get("intent", "CHITCHAT").strip().upper(),
             "language": parsed.get("language", "en").strip().lower()
         }
+        # Preserve multi-intent list if present
+        if "intents" in parsed:
+            result["intents"] = parsed["intents"]
+        return result
     except json.JSONDecodeError:
         # Fallback: treat the whole response as an intent (backward compat)
         return {
@@ -60,19 +64,56 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     language = classification["language"]
     print(f"👉 Intent Detected: {intent} | Language: {language}")
 
+    # 3. Check if returning from a completed sub-intent (multi-intent continuation)
+    pending = state.get("pending_intents", []) or []
+    if pending and intent not in ("MULTI", "BOOKING", "CAPACITY", "CHITCHAT"):
+        # Orchestrator was re-entered after Guardian; pop next pending intent
+        next_intent = pending[0]
+        remaining = pending[1:]
+        print(f"🔄 Multi-intent continuation: processing {next_intent} (remaining: {remaining})")
+        return Command(
+            update={
+                "current_intent": next_intent.lower(),
+                "language_detected": language,
+                "pending_intents": remaining,
+            },
+            goto=next_intent
+        )
+
     # 4. Routing Logic
+
+    # CASE 0: MULTI — compound request with multiple intents
+    if "MULTI" in intent:
+        intents_list = classification.get("intents", ["CAPACITY", "BOOKING"])
+        # Normalize
+        intents_list = [i.strip().upper() for i in intents_list if i.strip().upper() in ("BOOKING", "CAPACITY")]
+        if len(intents_list) < 2:
+            intents_list = ["CAPACITY", "BOOKING"]  # Safe fallback
+        
+        first_intent = intents_list[0]
+        remaining_intents = intents_list[1:]
+        print(f"🔀 Multi-intent detected: {intents_list} → starting with {first_intent}, queuing {remaining_intents}")
+        
+        return Command(
+            update={
+                "current_intent": first_intent.lower(),
+                "language_detected": language,
+                "pending_intents": remaining_intents,
+            },
+            goto=first_intent
+        )
     
     # CASE A: Booking Questions -> Booking Agent
     if "BOOKING" in intent:
         return Command(
-            update={"current_intent": "booking", "language_detected": language},
+            update={"current_intent": "booking", "language_detected": language, "pending_intents": []},
             goto="BOOKING"
         )
         
     # CASE B: Capacity/Slot Questions -> Capacity Agent
     elif "CAPACITY" in intent:
         return Command(
-            update={"current_intent": "capacity", "language_detected": language},
+            update={"current_intent": "capacity", "language_detected": language, "pending_intents": []},
             goto="CAPACITY"
         )
 

@@ -14,15 +14,20 @@ RULES
    Example: AI="What date?" -> User="Tomorrow" => intent="BOOKING".
 2) Otherwise, classify new intent.
 
-INTENTS (choose one): BOOKING, CAPACITY, CHITCHAT
+INTENTS (choose one OR use MULTI): BOOKING, CAPACITY, CHITCHAT, MULTI
 - BOOKING: creating a booking, viewing my bookings, booking status, cancel booking.
 - CAPACITY: available time slots, terminal status, density, capacity, slot availability, wait times, schedule overview.
 - CHITCHAT: greetings, thanks, or off-topic.
+- MULTI: the user's message contains TWO or more distinct intents (e.g., "show me available slots AND make a booking").
+  When MULTI, also return an "intents" array listing them in logical order (information-gathering first, then actions).
 
 IMPORTANT: "available slots", "available time slots", "what slots are open", "capacity" → always CAPACITY, never BOOKING.
 
 LANGUAGE: Use ISO 639-1 codes (e.g., "en", "fr", "es", "ar").
 
-Output format:
+Output format (single intent):
 {{"intent": "BOOKING|CAPACITY|CHITCHAT", "language": "xx"}}
+
+Output format (multi intent):
+{{"intent": "MULTI", "intents": ["CAPACITY", "BOOKING"], "language": "xx"}}
 """
