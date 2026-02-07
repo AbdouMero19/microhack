@@ -8,6 +8,7 @@ from langchain_core.tools import tool
 from src.utils.token_store import load_tokens, save_tokens
 
 
+
 # Load .env from workspace if present
 load_dotenv(find_dotenv())
 
@@ -94,8 +95,8 @@ def get_bookings_by_user(
     user_role: str = "CARRIER",
     status: Optional[str] = None,
     terminal_id: Optional[str] = None,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: Optional[str] = datetime.datetime.now().strftime("%Y-%m-%d"),
+    end_date: Optional[str] = (datetime.datetime.now() + datetime.timedelta(days=7)).strftime("%Y-%m-%d"),
 ):
     """
     Fetch the current user's bookings from the backend API.
@@ -319,7 +320,7 @@ def prepare_booking_form(date: str, time: str, terminal: str):
     })
 
 @tool
-def get_terminal_schedule(date: str = "TODAY", terminal_id: str = "ALL"):
+def get_terminal_schedule(date: str = datetime.datetime.now().strftime("%Y-%m-%d"), terminal_id: str = "ALL"):
     """
     [OPERATOR TOOL] Returns the density schedule for the terminal.
     Uses GET /api/analytics/terminals/:id/day-summary

@@ -4,6 +4,7 @@ import requests
 from dotenv import load_dotenv, find_dotenv
 from langchain_core.tools import tool
 from src.utils.token_store import load_tokens
+import datetime
 
 
 load_dotenv(find_dotenv())
@@ -80,7 +81,7 @@ def get_terminals_map() -> Dict[str, str]:
     return result
 
 @tool
-def get_capacity_summary(date: str = "TODAY", terminal_id: str = "ALL"):
+def get_capacity_summary(date: str = datetime.datetime.now().strftime("%Y-%m-%d"), terminal_id: str = "ALL"):
     """
     [OPERATOR TOOL] Returns the density schedule for the terminal.
     Uses GET /api/analytics/terminals/:id/day-summary
@@ -143,7 +144,7 @@ def get_capacity_summary(date: str = "TODAY", terminal_id: str = "ALL"):
 
 
 @tool
-def get_terminal_details(date: str = "TODAY", terminal_id: str = "ALL"):
+def get_terminal_details(date: str = datetime.datetime.now().strftime("%Y-%m-%d"), terminal_id: str = "ALL"):
     """
     [OPERATOR TOOL] Returns the density schedule for the terminal.
     Uses GET /api/analytics/terminals/:id/day-summary
