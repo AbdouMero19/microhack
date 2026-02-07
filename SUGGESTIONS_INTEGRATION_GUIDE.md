@@ -12,10 +12,10 @@ It fetches capacity data from the backend, feeds it to the LLM, and returns shor
 1. AI calls these **3 existing backend endpoints** (authenticated as admin):
    - `GET /api/analytics/overview` — system-wide stats
    - `GET /api/analytics/capacity/utilization?startDate=...&endDate=...` — per-terminal utilization for the week
-   - `GET /api/analytics/terminals/all/day-summary?date=...` — today's slot-level breakdown
-2. Combines the data into a text snapshot
-3. Sends it to the LLM with a prompt asking for 3–5 suggestions
-4. Returns the suggestions as plain text
+   - `GET /api/analytics/terminals/all/day-summary?date=...` — slot-level breakdown **for each day of the week** (Mon–Sun)
+2. Combines all 7 days of data into a weekly snapshot
+3. Sends it to the LLM with a prompt asking for 3–6 structured suggestions
+4. Returns the suggestions as a **JSON array of objects** (not plain text)
 
 ### AI Endpoint
 
@@ -28,10 +28,44 @@ Header: X-API-Key: <AGENT_API_KEY>
 
 ```json
 {
-  "suggestions": "1. Terminal TC-A is at 92% utilization this week...\n2. Terminal TC-C has 0% utilization...",
+  "suggestions": [
+    {
+      "priority": "high",
+      "icon": "🔴",
+      "category": "Increase Capacity",
+      "terminal": "Terminal A",
+      "suggestion": "Terminal A exceeded 90% utilization Mon–Wed. Add 2 extra slots or extend hours on weekdays."
+    },
+    {
+      "priority": "medium",
+      "icon": "🟡",
+      "category": "Day Pattern",
+      "terminal": "All Terminals",
+      "suggestion": "Weekend utilization drops below 15% across all terminals. Consider reducing Saturday/Sunday capacity."
+    },
+    {
+      "priority": "low",
+      "icon": "🟢",
+      "category": "Close Terminal",
+      "terminal": "Terminal C",
+      "suggestion": "Terminal C averaged 8% utilization all week. Consider temporarily closing it."
+    }
+  ],
   "generated_at": "2026-02-07T14:30:00.000000"
 }
 ```
+
+**Each suggestion item has:**
+
+| Field        | Type   | Description                                                            |
+| ------------ | ------ | ---------------------------------------------------------------------- |
+| `priority`   | string | `"high"`, `"medium"`, or `"low"`                                       |
+| `icon`       | string | Emoji: 🔴 high, 🟡 medium, 🟢 low                                      |
+| `category`   | string | Action label (e.g. "Increase Capacity", "Close Terminal", "Rebalance") |
+| `terminal`   | string | Terminal name, or "All Terminals" / "System-wide" if general           |
+| `suggestion` | string | 1–2 sentence actionable recommendation with specific numbers           |
+
+Suggestions are **sorted by priority** (high first, then medium, then low).
 
 ---
 
@@ -85,6 +119,7 @@ export const getSuggestions = async (req: AuthRequest, res: Response) => {
 
     const data = await response.json();
 
+    // data.suggestions is an array of { priority, icon, category, terminal, suggestion }
     return res.json({
       suggestions: data.suggestions,
       generatedAt: data.generated_at,
@@ -116,11 +151,11 @@ AI_API_KEY=5ErsCfCzpyW7lF752XVCurLjNyqiBxvK
 
 ### 5. Endpoints the AI depends on (already exist, no changes needed)
 
-| Endpoint                                   | Method | Access         | Used for                 |
-| ------------------------------------------ | ------ | -------------- | ------------------------ |
-| `/api/analytics/overview`                  | GET    | ADMIN          | System-wide counts       |
-| `/api/analytics/capacity/utilization`      | GET    | ADMIN/OPERATOR | Weekly utilization rates |
-| `/api/analytics/terminals/all/day-summary` | GET    | ADMIN/OPERATOR | Today's slot-level data  |
+| Endpoint                                   | Method | Access         | Used for                                                    |
+| ------------------------------------------ | ------ | -------------- | ----------------------------------------------------------- |
+| `/api/analytics/overview`                  | GET    | ADMIN          | System-wide counts                                          |
+| `/api/analytics/capacity/utilization`      | GET    | ADMIN/OPERATOR | Weekly utilization rates                                    |
+| `/api/analytics/terminals/all/day-summary` | GET    | ADMIN/OPERATOR | Daily slot-level data (called 7x, once per day of the week) |
 
 These are all **read-only GET** endpoints that already exist. No backend changes needed for them.
 

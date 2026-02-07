@@ -117,30 +117,64 @@ SUGGESTION_PROMPT = """You are a port logistics advisor for a terminal managemen
 You are given a FULL WEEK of capacity data (day-by-day slot breakdowns, overall utilization, and system overview).
 Analyze trends across the entire week before making suggestions.
 
-Generate 3-5 short, actionable suggestions for the admin.
+Generate 3-6 actionable suggestions for the admin.
 
 Focus on:
-- Terminals with consistently HIGH utilization (>85%) across multiple days: suggest increasing capacity (more trucks per slot, longer hours, or extra slots)
-- Terminals with consistently LOW utilization (<30%) across multiple days: suggest reducing capacity, reassigning resources, or temporarily closing
-- Day-of-week patterns (e.g., weekends always empty, mid-week always full): suggest adjusting capacity per day
-- If ALL terminals are consistently overloaded most days: suggest adding a new terminal
-- If a terminal has 0% or no bookings for most of the week: suggest closing it or investigating why
-- Imbalances between terminals (one overloaded while another is empty on the same days)
-- Sudden spikes or drops on specific days that may need attention
+- Terminals with consistently HIGH utilization (>85%) across multiple days: suggest increasing capacity
+- Terminals with consistently LOW utilization (<30%) across multiple days: suggest reducing capacity or closing
+- Day-of-week patterns (weekends empty, mid-week full): suggest adjusting capacity per day
+- If ALL terminals are overloaded most days: suggest adding a new terminal
+- If a terminal has 0% or no bookings most of the week: suggest closing or investigating
+- Imbalances between terminals (one overloaded, another empty on same days)
+- Sudden spikes or drops on specific days
 
-Keep each suggestion to 1-2 sentences. Be specific — mention terminal names, day patterns, and numbers.
-Do NOT use markdown headers. Use plain numbered list.
+Return ONLY a valid JSON array. Each element must have these keys:
+  "priority": one of "high", "medium", or "low"
+  "category": a short label like "Increase Capacity", "Reduce Capacity", "Add Terminal", "Close Terminal", "Rebalance", "Day Pattern", "Investigate"
+  "terminal": the terminal name/code this applies to, or "All Terminals" / "System-wide" if general
+  "suggestion": a clear 1-2 sentence actionable recommendation mentioning specific numbers and days
+
+Example output:
+[
+  {{"priority": "high", "category": "Increase Capacity", "terminal": "Terminal A", "suggestion": "Terminal A exceeded 90% utilization on Monday-Wednesday. Consider adding 2 extra slots or extending hours on weekdays."}},
+  {{"priority": "low", "category": "Reduce Capacity", "terminal": "Terminal C", "suggestion": "Terminal C averaged only 12% utilization all week. Consider temporarily closing it and redirecting traffic to Terminal B."}}
+]
+
+Do NOT include any text outside the JSON array. No markdown, no explanation.
 
 DATA:
 {data}
 
-SUGGESTIONS:"""
+JSON:"""
+
+
+import json as _json
+import re as _re
+
+PRIORITY_ICONS = {"high": "🔴", "medium": "🟡", "low": "🟢"}
+
+
+def _parse_suggestions(raw: str) -> list[dict]:
+    """Try to extract a JSON array from the LLM response, with fallbacks."""
+    # Strip markdown code fences if present
+    cleaned = _re.sub(r"```(?:json)?\s*", "", raw).strip().rstrip("`")
+    try:
+        parsed = _json.loads(cleaned)
+        if isinstance(parsed, list):
+            return parsed
+    except _json.JSONDecodeError:
+        pass
+    # Fallback: return raw text as a single suggestion
+    return [{"priority": "medium", "category": "General", "terminal": "—", "suggestion": raw.strip()}]
 
 
 def generate_suggestions() -> dict:
     """
-    Main entry point: fetch data, call LLM, return suggestions.
-    Returns {"suggestions": str, "data_snapshot": str, "generated_at": str}
+    Main entry point: fetch data, call LLM, return structured suggestions.
+    Returns {
+        "suggestions": [  {priority, icon, category, terminal, suggestion}, ... ],
+        "generated_at": str
+    }
     """
     print("[suggestions] Fetching capacity data...")
     data_snapshot = _build_data_snapshot()
@@ -153,10 +187,25 @@ def generate_suggestions() -> dict:
 
     print("[suggestions] Calling LLM for suggestions...")
     response = llm.invoke(prompt)
-    suggestions_text = response.content.strip()
+    raw_items = _parse_suggestions(response.content)
+
+    # Normalize and enrich each suggestion
+    suggestions = []
+    for item in raw_items:
+        priority = item.get("priority", "medium").lower()
+        suggestions.append({
+            "priority": priority,
+            "icon": PRIORITY_ICONS.get(priority, "🟡"),
+            "category": item.get("category", "General"),
+            "terminal": item.get("terminal", "—"),
+            "suggestion": item.get("suggestion", ""),
+        })
+
+    # Sort: high first, then medium, then low
+    order = {"high": 0, "medium": 1, "low": 2}
+    suggestions.sort(key=lambda s: order.get(s["priority"], 1))
 
     return {
-        "suggestions": suggestions_text,
-        "data_snapshot": data_snapshot,
+        "suggestions": suggestions,
         "generated_at": datetime.datetime.now().isoformat(),
     }

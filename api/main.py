@@ -3,7 +3,7 @@ import sys
 import uuid
 from pathlib import Path
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -120,8 +120,17 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
 # Suggestions endpoint (standalone, not part of the chatbot)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+
+class SuggestionItem(BaseModel):
+    priority: str = Field(..., description="Priority level: high, medium, or low")
+    icon: str = Field(..., description="Emoji icon for priority (🔴 high, 🟡 medium, 🟢 low)")
+    category: str = Field(..., description="Short action label (e.g. Increase Capacity, Close Terminal)")
+    terminal: str = Field(..., description="Terminal name this applies to, or System-wide")
+    suggestion: str = Field(..., description="Actionable recommendation text")
+
+
 class SuggestionResponse(BaseModel):
-    suggestions: str = Field(..., description="AI-generated admin suggestions (plain text)")
+    suggestions: List[SuggestionItem] = Field(..., description="AI-generated admin suggestions")
     generated_at: str = Field(..., description="ISO timestamp of generation")
 
 
