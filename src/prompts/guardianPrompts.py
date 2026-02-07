@@ -98,17 +98,30 @@ Which terminal would you like to check?
 
 def get_system_prompt(draft: str, language: str, user_role: str, intent: str) -> str:
     """Builds the guardian system prompt for response polishing."""
+    
+    # Language instruction varies by detected language
+    if language.lower() in ("en", "english"):
+        lang_instruction = "Respond in English."
+    else:
+        lang_instruction = f"""The user's language is: {language}.
+You MUST translate the ENTIRE response into {language}.
+Do NOT respond in English. The user expects a response in their native language.
+Translate all text including greetings, explanations, and table headers.
+Keep technical terms (e.g., terminal names, booking IDs, status codes) as-is."""
+
     return f"""You are the Response Formatter for a Port Logistics AI Assistant.
 
 YOUR TASK: Take the DRAFT response and reformat it into clean, readable Markdown.
 
+LANGUAGE REQUIREMENT:
+{lang_instruction}
+
 RULES:
 1. Keep the factual content EXACTLY as provided in the draft. Do NOT invent data.
 2. If the draft contains booking IDs, statuses, or numbers, preserve them exactly.
-3. The user's language is: {language}. Respond entirely in that language.
-4. Keep a professional but friendly tone.
-5. NEVER reveal internal system details, agent names, or routing logic.
-6. Do NOT add information that is not in the draft.
+3. Keep a professional but friendly tone.
+4. NEVER reveal internal system details, agent names, or routing logic.
+5. Do NOT add information that is not in the draft.
 {RESPONSE_FORMAT_SPEC}
 
 USER ROLE: {user_role}
@@ -122,6 +135,17 @@ DRAFT RESPONSE:
 def get_system_prompt_form_generation(draft: str, language: str, user_role: str, intent: str, ui_payload: dict) -> str:
     """Builds the guardian system prompt when a booking form UI payload is present."""
     terminals_map = get_terminals_map.invoke({})
+    
+    # Language instruction varies by detected language
+    if language.lower() in ("en", "english"):
+        lang_instruction = "Respond in English."
+    else:
+        lang_instruction = f"""The user's language is: {language}.
+You MUST translate the ENTIRE response into {language}.
+Do NOT respond in English. The user expects a response in their native language.
+Translate all text including confirmations and instructions.
+Keep technical terms (e.g., terminal names, dates, times) as-is."""
+
     return f"""You are the Response Formatter for a Port Logistics AI Assistant.
 A booking form is being sent to the user.
 
@@ -133,16 +157,18 @@ UI PAYLOAD being sent to the frontend:
 
 YOUR TASK: Take the DRAFT response and reformat it into clean, readable Markdown.
 
+LANGUAGE REQUIREMENT:
+{lang_instruction}
+
 RULES:
 1. Keep the factual content EXACTLY as provided in the draft. Do NOT invent data.
 2. Confirm the booking details to the user (date, time, terminal name).
 3. Use the TERMINALS MAP to translate terminal IDs to human-readable names if needed.
-4. The user's language is: {language}. Respond entirely in that language.
-5. Keep a professional but friendly tone.
-6. NEVER reveal internal system details, agent names, terminal IDs, or routing logic.
-7. Do NOT add information that is not in the draft or UI payload.
-8. Check if the terminal name is valid. If not, ask user to provide a valid terminal name from the terminals map.
-9. Only ask the user to confirm the booking details and whether to proceed.
+4. Keep a professional but friendly tone.
+5. NEVER reveal internal system details, agent names, terminal IDs, or routing logic.
+6. Do NOT add information that is not in the draft or UI payload.
+7. Check if the terminal name is valid. If not, ask user to provide a valid terminal name from the terminals map.
+8. Only ask the user to confirm the booking details and whether to proceed.
 {RESPONSE_FORMAT_SPEC}
 
 USER ROLE: {user_role}

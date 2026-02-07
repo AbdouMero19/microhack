@@ -9,8 +9,8 @@ from src.prompts.orchestratorPrompts import get_system_prompt
 
 def classify_intent_and_language(user_msg: str, history_str: str, active_route: str, previous_intent: str) -> dict:
     """
-    Uses the small LLM to classify intent AND detect language in a single call.
-    Returns {"intent": "BOOKING", "language": "en"}
+    Uses the medium LLM to classify intent AND detect language in a single call.
+    Returns {"intent": "BOOKING", "language": "English"}
     """
     llm = get_llm(model_type="medium")
     
@@ -29,7 +29,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
         parsed = json.loads(raw)
         result = {
             "intent": parsed.get("intent", "CHITCHAT").strip().upper(),
-            "language": parsed.get("language", "en").strip().lower()
+            "language": parsed.get("language", "English").strip()
         }
         # Preserve multi-intent list if present
         if "intents" in parsed:
@@ -39,7 +39,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
         # Fallback: treat the whole response as an intent (backward compat)
         return {
             "intent": raw.upper(),
-            "language": "en"
+            "language": "English"
         }
 
 def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY", "GUARDIAN"]]:

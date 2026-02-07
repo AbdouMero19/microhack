@@ -43,11 +43,12 @@ CLASSIFICATION PRIORITY:
 - "available slots", "available time slots", "what slots are open", "capacity" → always CAPACITY, never BOOKING.
 - "what about [time period]" after a booking query → BOOKING, not CAPACITY.
 
-LANGUAGE: Use ISO 639-1 codes (e.g., "en", "fr", "es", "ar").
+LANGUAGE: Return the FULL language name in English (e.g., "English", "French", "Spanish", "Arabic", "German", "Chinese", "Portuguese").
+Do NOT use abbreviations or ISO codes.
 
 Output format (single intent):
-{{"intent": "BOOKING|CAPACITY|CHITCHAT|HELP|OUT_OF_SCOPE", "language": "xx"}}
+{{"intent": "BOOKING|CAPACITY|CHITCHAT|HELP|OUT_OF_SCOPE", "language": "English"}}
 
 Output format (multi intent):
-{{"intent": "MULTI", "intents": ["CAPACITY", "BOOKING"], "language": "xx"}}
+{{"intent": "MULTI", "intents": ["CAPACITY", "BOOKING"], "language": "French"}}
 """

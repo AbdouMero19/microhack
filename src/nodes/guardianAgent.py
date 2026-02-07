@@ -54,7 +54,7 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__", "BOOKING", "C
     # A. GATHER CONTEXT
     draft = state.get("draft_response", None)
     intent = state.get("current_intent", "general")
-    language = state.get("language_detected", "en")
+    language = state.get("language_detected", "English")
     user_role = state.get("user_role", "CARRIER")
     ui_payload = state.get("ui_payload", None)
     
@@ -80,7 +80,7 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__", "BOOKING", "C
         draft = "I'm sorry, I couldn't process your request. Could you rephrase that?"
     
     # D. POLISH & FORMAT RESPONSE
-    llm = get_llm(model_type="small")
+    llm = get_llm(model_type="medium")
     
     if ui_payload:
         system_prompt = get_system_prompt_form_generation(draft, language, user_role, intent, ui_payload)
