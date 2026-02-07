@@ -19,20 +19,34 @@ RULES
 
 2) Otherwise, classify as a NEW intent.
 
-INTENTS (choose one OR use MULTI): BOOKING, CAPACITY, CHITCHAT, MULTI
+INTENTS (choose one OR use MULTI): BOOKING, CAPACITY, CHITCHAT, HELP, OUT_OF_SCOPE, MULTI
+
 - BOOKING: creating a booking, viewing my bookings, booking status, cancel booking, "check my bookings", "show bookings for [date]".
 - CAPACITY: available time slots, terminal status, density, capacity, slot availability, wait times, schedule overview.
-- CHITCHAT: greetings, thanks, or off-topic.
+- CHITCHAT: ONLY for simple greetings ("hello", "hi", "good morning"), thanks ("thank you", "thanks"), or farewells ("bye", "goodbye").
+  These are short social messages with NO question or request.
+- HELP: when the user asks what the assistant can do, what features are available, or how it can help.
+  Examples: "how can you help me", "what can you do", "what are your capabilities", "help", "what features do you have",
+  "aide moi", "ماذا يمكنك أن تفعل", "que peux-tu faire".
+  This is NOT a greeting — it's a request for information about the system.
+- OUT_OF_SCOPE: any question or topic completely unrelated to port logistics, terminals, bookings, trucks, or capacity.
+  Examples: "what's the weather", "tell me a joke", "who is the president", "write me code", "what is 2+2",
+  "explain quantum physics", "what's the best restaurant nearby", "help me with my homework".
+  If it's not about port operations / terminal management, it's OUT_OF_SCOPE.
 - MULTI: the user's message contains TWO or more distinct intents (e.g., "show me available slots AND make a booking").
   When MULTI, also return an "intents" array listing them in logical order (information-gathering first, then actions).
 
-IMPORTANT: "available slots", "available time slots", "what slots are open", "capacity" → always CAPACITY, never BOOKING.
-IMPORTANT: "what about [time period]" after a booking query → BOOKING, not CAPACITY.
+CLASSIFICATION PRIORITY:
+- "how can you help" / "what can you do" → HELP (never CHITCHAT, never BOOKING)
+- Questions about weather, sports, news, math, coding, general knowledge → OUT_OF_SCOPE (never CHITCHAT)
+- "hello" / "hi" / "thanks" with NO question → CHITCHAT
+- "available slots", "available time slots", "what slots are open", "capacity" → always CAPACITY, never BOOKING.
+- "what about [time period]" after a booking query → BOOKING, not CAPACITY.
 
 LANGUAGE: Use ISO 639-1 codes (e.g., "en", "fr", "es", "ar").
 
 Output format (single intent):
-{{"intent": "BOOKING|CAPACITY|CHITCHAT", "language": "xx"}}
+{{"intent": "BOOKING|CAPACITY|CHITCHAT|HELP|OUT_OF_SCOPE", "language": "xx"}}
 
 Output format (multi intent):
 {{"intent": "MULTI", "intents": ["CAPACITY", "BOOKING"], "language": "xx"}}

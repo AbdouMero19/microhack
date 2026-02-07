@@ -12,7 +12,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
     Uses the small LLM to classify intent AND detect language in a single call.
     Returns {"intent": "BOOKING", "language": "en"}
     """
-    llm = get_llm(model_type="small")
+    llm = get_llm(model_type="medium")
     
     system_prompt = get_system_prompt(history_str, active_route, previous_intent)
     
@@ -130,15 +130,67 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     #         goto="HISTORY"
     #     )
         
-    # CASE D: Greetings/Chitchat -> Skip Workers, Go to Guardian
-    # We pre-fill the 'draft_response' so the Guardian just has to format it.
+    # CASE D: HELP — user asks what the assistant can do
+    elif "HELP" in intent:
+        user_role = state.get("user_role", "CARRIER")
+        help_lines = [
+            "I'm the **Port Logistics Assistant**. Here's what I can help you with:",
+            "",
+        ]
+        if user_role == "ADMIN":
+            help_lines += [
+                "- **Bookings** — View all bookings across every terminal, search by carrier, status, or terminal, and manage booking operations.",
+                "- **Capacity** — Check real-time capacity, slot availability, and utilization for any terminal on any date.",
+                "- **Terminals** — Get an overview of all terminals in the system.",
+            ]
+        elif user_role == "OPERATOR":
+            help_lines += [
+                "- **Bookings** — View and manage bookings for your terminal.",
+                "- **Capacity** — Check slot availability and capacity status for your terminal on any date.",
+            ]
+        else:  # CARRIER
+            help_lines += [
+                "- **Bookings** — View your bookings, check booking status, or start a new booking.",
+                "- **Capacity** — Check available time slots and terminal capacity for any date.",
+            ]
+        help_lines += [
+            "",
+            "Just ask me a question and I'll take care of the rest!",
+        ]
+        help_text = "\n".join(help_lines)
+        print(f"   Routing to Guardian (HELP) — role={user_role}")
+        return Command(
+            update={
+                "draft_response": help_text,
+                "current_intent": "general",
+                "language_detected": language,
+                "pending_intents": [],
+            },
+            goto="GUARDIAN"
+        )
+
+    # CASE E: OUT_OF_SCOPE — unrelated question
+    elif "OUT_OF_SCOPE" in intent:
+        print("   Routing to Guardian (OUT_OF_SCOPE).")
+        return Command(
+            update={
+                "draft_response": "I'm sorry, I can only help with port logistics — bookings, terminal capacity, and scheduling. I can't assist with that topic. Is there anything else I can help you with?",
+                "current_intent": "general",
+                "language_detected": language,
+                "pending_intents": [],
+            },
+            goto="GUARDIAN"
+        )
+
+    # CASE F: Greetings/Chitchat -> Skip Workers, Go to Guardian
     else:
         print("   Direct routing to Guardian (Chitchat).")
         return Command(
             update={
-                "draft_response": "Hello! I am the Port Logistics Assistant. I can help you with Bookings, Terminal Capacity, and Passage History. How can I assist you today?",
+                "draft_response": "Hello! I'm the Port Logistics Assistant. I can help you with bookings, terminal capacity, and scheduling. What would you like to know?",
                 "current_intent": "general",
-                "language_detected": language
+                "language_detected": language,
+                "pending_intents": [],
             },
             goto="GUARDIAN"
         )

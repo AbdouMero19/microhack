@@ -54,14 +54,18 @@ def _fetch_day_summary(date: str) -> list:
 
 def _build_data_snapshot() -> str:
     """Gather all relevant data and format it as a text block for the LLM."""
-    today = datetime.date.today().strftime("%Y-%m-%d")
+    today = datetime.date.today()
+    today_str = today.strftime("%Y-%m-%d")
     start, end = _week_range()
 
     overview = _fetch_overview()
     utilization = _fetch_utilization(start, end)
-    today_summary = _fetch_day_summary(today)
 
-    parts = [f"=== SYSTEM OVERVIEW (as of {today}) ==="]
+    # Fetch day-summary for every day of the week
+    monday = today - datetime.timedelta(days=today.weekday())
+    week_days = [(monday + datetime.timedelta(days=i)) for i in range(7)]
+
+    parts = [f"=== SYSTEM OVERVIEW (as of {today_str}) ==="]
     if overview:
         for k, v in overview.items():
             parts.append(f"  {k}: {v}")
@@ -82,33 +86,49 @@ def _build_data_snapshot() -> str:
     else:
         parts.append("  No utilization data available.")
 
-    parts.append(f"\n=== TODAY'S SLOT BREAKDOWN ({today}) ===")
-    if today_summary:
-        for summary in today_summary:
-            terminal = summary.get("terminal", {})
-            code = terminal.get("code") or terminal.get("name") or "?"
-            slots = summary.get("slots", [])
-            full_count = sum(1 for s in slots if not s.get("isAvailable", True) or s.get("available", 0) <= 0)
-            total_slots = len(slots)
-            parts.append(f"  Terminal {code}: {full_count}/{total_slots} slots FULL")
-    else:
-        parts.append("  No slot data available for today.")
+    parts.append(f"\n=== DAILY SLOT BREAKDOWN (week of {start} → {end}) ===")
+    for day in week_days:
+        day_str = day.strftime("%Y-%m-%d")
+        day_label = "TODAY" if day == today else day.strftime("%A")
+        summaries = _fetch_day_summary(day_str)
+
+        parts.append(f"\n  [{day_str} — {day_label}]")
+        if summaries:
+            for summary in summaries:
+                terminal = summary.get("terminal", {})
+                code = terminal.get("code") or terminal.get("name") or "?"
+                slots = summary.get("slots", [])
+                total_slots = len(slots)
+                full_count = sum(1 for s in slots if not s.get("isAvailable", True) or s.get("available", 0) <= 0)
+                total_booked = sum(s.get("booked", 0) for s in slots)
+                total_capacity = sum(s.get("capacity", 0) for s in slots)
+                day_rate = round((total_booked / total_capacity * 100), 1) if total_capacity > 0 else 0
+                parts.append(
+                    f"    Terminal {code}: {full_count}/{total_slots} slots FULL | booked {total_booked}/{total_capacity} ({day_rate}%)"
+                )
+        else:
+            parts.append(f"    No data available.")
 
     return "\n".join(parts)
 
 
 SUGGESTION_PROMPT = """You are a port logistics advisor for a terminal management system administrator.
 
-Based on the data below, generate 3-5 short, actionable suggestions for the admin.
+You are given a FULL WEEK of capacity data (day-by-day slot breakdowns, overall utilization, and system overview).
+Analyze trends across the entire week before making suggestions.
+
+Generate 3-5 short, actionable suggestions for the admin.
 
 Focus on:
-- Terminals with very HIGH utilization (>85%): suggest increasing capacity (more trucks per slot, longer hours, or extra slots)
-- Terminals with very LOW utilization (<30%): suggest reducing capacity, reassigning resources, or temporarily closing
-- If ALL terminals are consistently overloaded: suggest adding a new terminal
-- If a terminal is repeatedly at 0% or has no bookings: suggest closing it or investigating why
-- Any imbalances between terminals (one overloaded while another is empty)
+- Terminals with consistently HIGH utilization (>85%) across multiple days: suggest increasing capacity (more trucks per slot, longer hours, or extra slots)
+- Terminals with consistently LOW utilization (<30%) across multiple days: suggest reducing capacity, reassigning resources, or temporarily closing
+- Day-of-week patterns (e.g., weekends always empty, mid-week always full): suggest adjusting capacity per day
+- If ALL terminals are consistently overloaded most days: suggest adding a new terminal
+- If a terminal has 0% or no bookings for most of the week: suggest closing it or investigating why
+- Imbalances between terminals (one overloaded while another is empty on the same days)
+- Sudden spikes or drops on specific days that may need attention
 
-Keep each suggestion to 1-2 sentences. Be specific — mention terminal names and numbers.
+Keep each suggestion to 1-2 sentences. Be specific — mention terminal names, day patterns, and numbers.
 Do NOT use markdown headers. Use plain numbered list.
 
 DATA:
