@@ -48,6 +48,27 @@ def resolve_terminal_id_for_user(user_id: str) -> str | None:
     return terminal.get("id")
 
 
+def resolve_carrier_id_for_user(user_id: str) -> str | None:
+    """
+    Calls GET /api/users/:id (admin-only endpoint).
+    Extracts the carrier UUID from the response:
+      response.user.carrier.id
+    Returns the carrier UUID string or None.
+    """
+    try:
+        resp = api_get(f"/api/users/{user_id}")
+        data = resp.json()
+    except Exception as exc:
+        print(f"resolve_carrier_id_for_user failed: {exc}")
+        return None
+
+    user = data.get("user", {})
+    carrier = user.get("carrier", {}) or {}
+    carrier_id = carrier.get("id")
+    print(f"   📋 Resolved carrier_id={carrier_id} for user_id={user_id}")
+    return carrier_id
+
+
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # 2. Bookings by terminal
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

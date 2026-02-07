@@ -52,10 +52,10 @@ def get_bookings_by_user(
         if carrier_id:
             query["carrierId"] = carrier_id
     else:
-        # Carrier / Operator — backend scopes by JWT, but we pass hints
-        if user_id:
-            query["userId"] = user_id
-            query["role"] = user_role
+        # CARRIER / OPERATOR — AI API uses admin JWT, so the backend won't auto-scope.
+        # We MUST pass carrierId explicitly so the backend filters correctly.
+        if carrier_id:
+            query["carrierId"] = carrier_id
         if terminal_id:
             query["terminalId"] = terminal_id
 

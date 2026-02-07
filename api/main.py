@@ -19,7 +19,7 @@ if str(project_root) not in sys.path:
 from src.graph.graph import build_agent_graph , get_checkpointer
 from src.utils.auth_tools import login_and_store_tokens
 from src.utils.token_store import clear_tokens
-from src.utils.terminal_tools import resolve_terminal_id_for_user
+from src.utils.terminal_tools import resolve_terminal_id_for_user, resolve_carrier_id_for_user
 from src.services.suggestion_service import generate_suggestions
 
 
@@ -80,8 +80,11 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
 
     # Resolve operator terminal_id once (None for non-operators)
     terminal_id = None
+    carrier_id = None
     if (req.user_role or "").upper() == "OPERATOR" and req.user_id:
         terminal_id = resolve_terminal_id_for_user(req.user_id)
+    elif (req.user_role or "").upper() == "CARRIER" and req.user_id:
+        carrier_id = resolve_carrier_id_for_user(req.user_id)
 
     input_state = {
         "messages": [HumanMessage(content=req.message)],
@@ -89,6 +92,7 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
         "user_role": req.user_role or "CARRIER",
         "thread_id": thread_id,
         "terminal_id": terminal_id,
+        "carrier_id": carrier_id,
     }
 
     result = app.state.graph.invoke(input_state, config={"configurable": {"thread_id": thread_id}})

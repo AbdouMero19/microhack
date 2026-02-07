@@ -120,7 +120,12 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             args = call["args"]
             args["user_id"] = state.get("user_id", "guest")
             args["user_role"] = state.get("user_role", "CARRIER")
-            print(f"   📋 Fetching bookings for user_id={args['user_id']} with role={args['user_role']}")
+            # Inject carrier_id so the backend filters correctly
+            # (AI API authenticates as admin, so we must explicitly scope by carrier)
+            carrier_id = state.get("carrier_id")
+            if carrier_id:
+                args["carrier_id"] = carrier_id
+            print(f"   📋 Fetching bookings for user_id={args['user_id']} carrier_id={carrier_id} role={args['user_role']}")
             result = get_bookings_by_user.invoke(args)
         elif t_name == "get_bookings_by_terminal_id":
             result = get_bookings_by_terminal_id.invoke(call["args"])
