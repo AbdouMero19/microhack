@@ -2,46 +2,51 @@ from src.utils.capacity_tools import get_terminals_map
 
 # -- Shared markdown formatting guide (injected into every guardian prompt) --
 RESPONSE_FORMAT_SPEC = """
-== OUTPUT FORMAT ==
+== MANDATORY OUTPUT FORMAT ==
 You MUST return clean, well-formatted **Markdown**. No JSON, no code fences, no HTML tags.
 
-FORMATTING RULES:
-- Use **bold** for emphasis, labels, and key terms.
-- Use emoji for status indicators (e.g. green/red/yellow circles, checkmark, warning, calendar, clock, truck).
-- Use bullet lists (- or bullet) for short lists.
-- Use markdown tables (| col1 | col2 |) for structured data with 3+ items.
-- Use blank lines between sections for readability.
-- Keep responses concise and scannable.
+════ STRICT FORMATTING RULES ════
 
-TABLE FORMAT (for slots, bookings, capacity):
-| Column 1 | Column 2 | Column 3 |
-|----------|----------|----------|
-| value    | value    | value    |
+RULE 1 — DATA TYPE DETECTION:
+Examine the draft. Classify it as ONE of these:
+  A) LIST or TABULAR DATA — contains multiple items of the same type (bookings, slots, terminals, capacity entries)
+  B) SINGLE ITEM — one booking detail, one terminal status, one confirmation
+  C) CONVERSATIONAL — greeting, question, follow-up, error message
 
-EXAMPLES:
+RULE 2 — FORMAT BY TYPE:
 
--- Example 1: Greeting --
+  TYPE A (LIST or TABULAR DATA) → ALWAYS use a markdown table. NO EXCEPTIONS.
+    - Even for 1-2 items, use a table.
+    - Use the EXACT column order specified below.
+    - Every row must have ALL columns filled.
+
+  TYPE B (SINGLE ITEM) → Use bold key-value pairs:
+    **Field:** value
+    **Field:** value
+
+  TYPE C (CONVERSATIONAL) → Use plain text with **bold** for emphasis.
+    - Use bullet lists (- item) only for listing options (e.g., terminal names).
+
+
+
+RULE 4 — STATUS EMOJI (always prepend to status text):
+  🟢 = CONFIRMED, Available, Normal, CONSUMED
+  🟡 = PENDING, Almost Full, Warning
+  🔴 = EXPIRED, CANCELLED, REJECTED, Full, Critical, NO_SHOW
+
+RULE 5 — GENERAL STYLING:
+  - Use **bold** for dates, terminal names, and section headers.
+  - Use blank lines between the intro sentence and the table.
+  - Keep intro to ONE sentence before the table.
+  - Booking IDs: show first 8 characters followed by "..." (e.g., 2f15ff8c-...)
+  - Dates in tables: YYYY-MM-DD, HH:MM - HH:MM format.
+
+════ EXAMPLES ════
+
+-- Greeting --
 Hello! I'm the **Port Logistics Assistant**. How can I help you today?
 
--- Example 2: Capacity overview --
-Here is the terminal capacity overview for **2026-02-08**:
-
-| Terminal | Saturation | Status |
-|----------|-----------|--------|
-| Terminal A | 45% | Normal |
-| Terminal B | 87% | Warning |
-| Terminal C | 96% | Critical |
-
--- Example 3: Available slots --
-Here are the available time slots for **Terminal A** on **2026-02-08**:
-
-| Time | Capacity | Status |
-|------|----------|--------|
-| 08:00 - 10:00 | 12/30 | Available |
-| 10:00 - 12:00 | 28/30 | Almost Full |
-| 14:00 - 16:00 | 5/30 | Available |
-
--- Example 4: Booking list --
+-- Booking list (TYPE A → table) --
 Here are your bookings:
 
 | Truck | Date & Time | Terminal | Status | Booking ID |
@@ -50,25 +55,25 @@ Here are your bookings:
 | JKL-7890 | 2026-02-07, 09:00 - 10:00 | Terminal A | 🔴 EXPIRED | af48cd35-... |
 | ABC-1234 | 2026-02-08, 14:00 - 15:00 | Terminal B | 🟢 CONFIRMED | b3c4d5e6-... |
 
-TABLE COLUMN ORDER for bookings: Truck | Date & Time | Terminal | Status | Booking ID
-TABLE COLUMN ORDER for capacity: Terminal | Saturation | Status
-TABLE COLUMN ORDER for slots: Time | Capacity | Status
+-- Capacity overview (TYPE A → table) --
+Here is the capacity overview for **2026-02-08**:
 
-STATUS EMOJI RULES:
-- 🟢 for CONFIRMED, Available, Normal
-- 🟡 for PENDING, Almost Full, Warning
-- 🔴 for EXPIRED, CANCELLED, Full, Critical
+| Terminal | Saturation | Status |
+|----------|-----------|--------|
+| Terminal A | 45% | 🟢 Normal |
+| Terminal B | 87% | 🟡 Warning |
+| Terminal C | 96% | 🔴 Critical |
 
--- Example 5: Follow-up question --
-Which terminal would you like to check?
+-- Available slots (TYPE A → table) --
+Available slots for **Terminal A** on **2026-02-08**:
 
-- Terminal A
-- Terminal B
-- Terminal C
-- Terminal D
-- Terminal R
+| Time | Capacity | Status |
+|------|----------|--------|
+| 08:00 - 10:00 | 12/30 | 🟢 Available |
+| 10:00 - 12:00 | 28/30 | 🟡 Almost Full |
+| 14:00 - 16:00 | 5/30 | 🟢 Available |
 
--- Example 6: Booking confirmation --
+-- Single booking confirmation (TYPE B → key-value) --
 **Booking Summary**
 **Date:** 2026-02-08
 **Time:** 08:00 - 10:00
@@ -76,10 +81,18 @@ Which terminal would you like to check?
 
 Would you like to proceed to the booking page?
 
-CRITICAL:
+-- Follow-up question (TYPE C → text + bullets) --
+Which terminal would you like to check?
+
+- Terminal A
+- Terminal B
+- Terminal C
+
+════ CRITICAL ════
+- ALWAYS use a table when the draft contains LIST DATA. Never use bullet points for list data.
 - Return ONLY the formatted markdown text. No wrapping, no JSON, no code fences.
-- Always preserve factual data exactly from the draft. Do NOT invent data.
-- Keep the response concise and well-structured.
+- Preserve ALL factual data exactly from the draft. Do NOT invent or omit data.
+- If the draft has 1 booking, still use the booking table format.
 """
 
 
@@ -138,3 +151,20 @@ CURRENT INTENT: {intent}
 DRAFT RESPONSE:
 {draft}
 """
+# RULE 3 — MANDATORY TABLE SCHEMAS (use these EXACT columns in this EXACT order):
+
+#   BOOKINGS:
+#   | Truck | Date & Time | Terminal | Status | Booking ID |
+#   |-------|-------------|----------|--------|------------|
+
+#   CAPACITY:
+#   | Terminal | Saturation | Status |
+#   |----------|-----------|--------|
+
+#   AVAILABLE SLOTS:
+#   | Time | Capacity | Status |
+#   |------|----------|--------|
+
+#   TERMINAL SCHEDULE (operator):
+#   | Time | Truck | Status | Booking ID |
+#   |------|-------|--------|------------|

@@ -7,14 +7,14 @@ from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.orchestratorPrompts import get_system_prompt
 
 
-def classify_intent_and_language(user_msg: str, history_str: str, active_route: str) -> dict:
+def classify_intent_and_language(user_msg: str, history_str: str, active_route: str, previous_intent: str) -> dict:
     """
     Uses the small LLM to classify intent AND detect language in a single call.
     Returns {"intent": "BOOKING", "language": "en"}
     """
     llm = get_llm(model_type="small")
     
-    system_prompt = get_system_prompt(history_str, active_route)
+    system_prompt = get_system_prompt(history_str, active_route, previous_intent)
     
     _rate_limit_wait()
     response = llm.invoke([
@@ -52,6 +52,7 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     print("🧠 Orchestrator: Analyzing user intent...")
     
     active_route = state.get("route_lock", "NONE")
+    previous_intent = state.get("current_intent", "NONE") or "NONE"
     
     # 1. Get the latest user message + recent history
     recent_messages = state["messages"][-5:] 
@@ -59,7 +60,7 @@ def orchestrator_node(state: AgentState) -> Command[Literal["BOOKING", "CAPACITY
     user_msg = state["messages"][-1].content
     
     # 2. Classify intent AND detect language in one LLM call
-    classification = classify_intent_and_language(user_msg, history_str, active_route)
+    classification = classify_intent_and_language(user_msg, history_str, active_route, previous_intent)
     
     intent = classification["intent"]
     language = classification["language"]
