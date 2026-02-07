@@ -7,11 +7,14 @@ from src.nodes.bookingAgent import booking_agent_node
 from src.nodes.orchestrator import orchestrator_node
 from src.nodes.guardianAgent import guardian_node   
 from src.state.AgentState import AgentState
+from langgraph.checkpoint.memory import InMemorySaver
 from src.nodes.capacityAgent import capacity_node
 from dotenv import load_dotenv, find_dotenv
 load_dotenv(find_dotenv())
 
 def get_checkpointer():
+    if os.getenv("CI") == "true":
+        return InMemorySaver()
     db_url = os.getenv(
         "CHECKPOINT_DB_URL",
         "postgresql://postgres:postgres@localhost:5432/microhack_checkpoints?sslmode=disable",
@@ -42,6 +45,7 @@ def build_agent_graph(checkpointer) -> StateGraph[AgentState]:
     
     # Compile graph with proper checkpointer
     return graph.compile(checkpointer=checkpointer)
+    
 
 # 2️⃣ Build and compile the graph
 graph = build_agent_graph(get_checkpointer())

@@ -3,7 +3,7 @@ from typing import Literal, List
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from src.state.AgentState import AgentState
-from src.models.model import get_llm
+from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.bookingPrompts import get_system_prompt
 from src.utils.booking_tools import (
     communicate_with_user,
@@ -51,6 +51,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
     llm = get_llm(model_type="large")
     llm_with_tools = llm.bind_tools(tools_to_bind)
     
+    _rate_limit_wait()
     response = llm_with_tools.invoke([SystemMessage(content=system_prompt)] + state["messages"])
     
     # D. HANDLE TOOLS (enforce single tool call)
@@ -106,6 +107,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             )
         
         # Otherwise, let LLM summarize the tool result (e.g., for the Operator)
+        _rate_limit_wait()
         final_response = llm_with_tools.invoke(
             [SystemMessage(content=system_prompt)] + state["messages"] + [response] + tool_outputs
         )

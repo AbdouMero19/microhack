@@ -1,7 +1,7 @@
 from typing import Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, ToolMessage
-from src.models.model import get_llm
+from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.capacityPrompts import get_system_prompt
 from src.utils.capacity_tools import (
     communicate_with_user,
@@ -25,6 +25,7 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     
     # C. First LLM Call (Think & Decide)
     messages = state["messages"]
+    _rate_limit_wait()
     ai_msg = llm_with_tools.invoke([SystemMessage(content=system_msg)] + messages)
     
     # D. Tool Execution Loop (enforce single tool call)
@@ -65,6 +66,7 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
             )
         
         # E. Second LLM Call (Synthesize with Deep Data)
+        _rate_limit_wait()
         final_response = llm_with_tools.invoke(
              [SystemMessage(content=system_msg)] + messages + [ai_msg] + tool_outputs
         )

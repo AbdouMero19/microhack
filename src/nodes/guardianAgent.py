@@ -1,32 +1,35 @@
 import json
-from typing import Literal
+from typing import Literal, Optional, List
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, AIMessage
+from pydantic import BaseModel, Field
 from src.state.AgentState import AgentState
-from src.models.model import get_llm
+from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.guardianPrompts import get_system_prompt, get_system_prompt_form_generation
 
 
-def _parse_guardian_json(raw: str) -> dict:
-    """Try to parse the Guardian LLM output as JSON blocks format.
-    Falls back to a single message block if parsing fails."""
-    # Strip markdown code fences if the LLM wrapped it
-    cleaned = raw.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[-1]  # remove first line
-        if cleaned.endswith("```"):
-            cleaned = cleaned[:-3]
-        cleaned = cleaned.strip()
-    
-    try:
-        parsed = json.loads(cleaned)
-        if "blocks" in parsed and isinstance(parsed["blocks"], list):
-            return parsed
-    except (json.JSONDecodeError, TypeError):
-        pass
-    
-    # Fallback: wrap raw text as a single message block
-    return {"blocks": [{"type": "message", "text": raw}]}
+# ── Pydantic schema for structured LLM output ──
+
+class MessageBlock(BaseModel):
+    """A plain text chat message block."""
+    type: Literal["message"] = "message"
+    text: str = Field(description="The message text. Use <b>, <i>, <br> for formatting and emoji for status indicators.")
+
+class TableBlock(BaseModel):
+    """A structured table block for tabular data."""
+    type: Literal["table"] = "table"
+    title: str = Field(description="Short title describing the table content.")
+    columns: List[str] = Field(description="Column header names.")
+    rows: List[List[str]] = Field(description="Table rows, each row is a list of string values matching the columns.")
+
+class GuardianResponse(BaseModel):
+    """Structured response containing one or more blocks for the chat UI."""
+    blocks: List[dict] = Field(
+        description="Array of response blocks. Each block must have a 'type' field: "
+                    "'message' (with 'text') or 'table' (with 'title', 'columns', 'rows'). "
+                    "Use 'message' for text, greetings, follow-ups. Use 'table' for lists of slots, bookings, capacity data. "
+                    "You can mix both types."
+    )
 
 
 # --- 1. PERMISSION RULES ---
@@ -103,19 +106,22 @@ def guardian_node(state: AgentState) -> Command[Literal["__end__", "ORCHESTRATOR
         draft = "I'm sorry, I couldn't process your request. Could you rephrase that?"
     
     # D. POLISH & FORMAT RESPONSE
-    llm = get_llm(model_type="medium")  # Use smaller model for polishing to save tokens
+    llm = get_llm(model_type="medium")
+    structured_llm = llm.with_structured_output(GuardianResponse)
     
     if ui_payload:
         system_prompt = get_system_prompt_form_generation(draft, language, user_role, intent, ui_payload)
     else:
         system_prompt = get_system_prompt(draft, language, user_role, intent)
     
-    response = llm.invoke([SystemMessage(content=system_prompt)])
-    raw_content = response.content.strip()
+    try:
+        _rate_limit_wait()
+        result: GuardianResponse = structured_llm.invoke([SystemMessage(content=system_prompt)])
+        structured = result.model_dump()
+    except Exception as e:
+        print(f"   ⚠️ Structured output failed ({e}), using fallback")
+        structured = {"blocks": [{"type": "message", "text": draft}]}
     
-    # Parse the structured JSON blocks
-    structured = _parse_guardian_json(raw_content)
-    # Store the JSON string as the message content (frontend will parse it)
     final_content = json.dumps(structured, ensure_ascii=False)
     
     print(f"   ✅ Guardian approved response ({len(final_content)} chars, {len(structured['blocks'])} blocks)")

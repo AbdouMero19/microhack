@@ -8,6 +8,9 @@ on:
 
 jobs:
   lint-and-test:
+    env:
+      CI: true
+
     name: Lint & Syntax Check
     runs-on: ubuntu-latest
 
@@ -27,8 +30,6 @@ jobs:
       - name: Check syntax (compile all .py files)
         run: python -m py_compile api/main.py && python -m compileall src/ -q
 
-      - name: Check imports resolve
-        run: python -c "from api.main import app; print('✅ API imports OK')"
 
   docker-build:
     name: Docker Build

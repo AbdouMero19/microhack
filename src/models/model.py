@@ -1,35 +1,65 @@
 import os
+import time
+import threading
 from dotenv import load_dotenv , find_dotenv
 from langchain_mistralai import ChatMistralAI
 
-# Load environment variables (looks for GOOGLE_API_KEY in .env)
+# Load environment variables
 load_dotenv(find_dotenv())
+
+# ── LLM instance cache (reuse across calls to avoid re-init overhead) ──
+_llm_cache: dict = {}
+_llm_lock = threading.Lock()
+
+# ── Simple rate limiter: minimum seconds between Mistral API calls ──
+_last_call_time = 0.0
+_rate_lock = threading.Lock()
+MIN_CALL_INTERVAL = 1.0  # seconds between LLM calls (adjust if still hitting limits)
+
+def _rate_limit_wait():
+    """Enforce a minimum interval between Mistral API calls."""
+    global _last_call_time
+    with _rate_lock:
+        now = time.time()
+        elapsed = now - _last_call_time
+        if elapsed < MIN_CALL_INTERVAL:
+            wait = MIN_CALL_INTERVAL - elapsed
+            print(f"   ⏳ Rate limit: waiting {wait:.1f}s")
+            time.sleep(wait)
+        _last_call_time = time.time()
 
 def get_llm(model_type="medium"):
     """
-    Returns the Mistral LLM instance.
+    Returns a cached Mistral LLM instance.
+    Reuses the same instance for the same model_type to avoid overhead.
     """
+    global _llm_cache
     
-    # Map your "flash" or "pro" keywords to specific Mistral models
+    with _llm_lock:
+        if model_type in _llm_cache:
+            return _llm_cache[model_type]
+    
+    # Map model types to Mistral model names
     if model_type == "small":
-        # Fast model for quick tasks 
         model_name = "mistral-small-latest" 
     elif model_type == "medium":
-        # Powerful model for coding (Fixer/Judge)
         model_name = "mistral-medium-latest"
     elif model_type == "large":
-        # Most powerful model for complex reasoning
         model_name = "mistral-large-latest"    
+    else:
+        model_name = "mistral-medium-latest"
 
-    print(f"🔌 Loading LLM: {model_name}")
+    print(f"🔌 Loading LLM: {model_name} (will be cached)")
 
     llm = ChatMistralAI(
         model=model_name,
         temperature=0.5,
         mistral_api_key=os.getenv("MISTRAL_API_KEY"),
-        max_retries=5,
-        timeout=60
-        # Mistral handles context windows automatically, usually 32k or 128k
+        max_retries=3,
+        timeout=90
     )
 
+    with _llm_lock:
+        _llm_cache[model_type] = llm
+    
     return llm

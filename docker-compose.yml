@@ -40,16 +40,30 @@ services:
     restart: unless-stopped
     ports:
       - "0.0.0.0:8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+        reservations:
+          cpus: "2"
+          memory: 2G
     environment:
       # PostgreSQL — uses Docker service name "postgres" as host
       CHECKPOINT_DB_URL: postgresql://postgres:123456789@postgres:5432/microhack_checkpoints?sslmode=disable
-      # Pass through from host .env (set these in your shell or .env file)
+      # Backend API — use host.docker.internal if backend runs on host machine
+      API_BASE_URL: ${API_BASE_URL}
+      # Auth credentials for auto-login to the backend
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@apcs-port.dz}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@APCS2026!}
+      # Pass through from host .env
       MISTRAL_API_KEY: ${MISTRAL_API_KEY}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-true}
       LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-microhack_3}
       LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://eu.api.smith.langchain.com}
-      API_BASE_URL: ${API_BASE_URL}
       AGENT_API_KEY: ${AGENT_API_KEY}
     depends_on:
       postgres:

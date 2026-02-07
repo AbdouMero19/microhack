@@ -3,7 +3,7 @@ from typing import Literal
 from langgraph.types import Command
 from langchain_core.messages import SystemMessage, HumanMessage
 from src.state.AgentState import AgentState
-from src.models.model import get_llm
+from src.models.model import get_llm, _rate_limit_wait
 from src.prompts.orchestratorPrompts import get_system_prompt
 
 
@@ -16,6 +16,7 @@ def classify_intent_and_language(user_msg: str, history_str: str, active_route: 
     
     system_prompt = get_system_prompt(history_str, active_route)
     
+    _rate_limit_wait()
     response = llm.invoke([
         SystemMessage(content=system_prompt),
         HumanMessage(content=user_msg)
