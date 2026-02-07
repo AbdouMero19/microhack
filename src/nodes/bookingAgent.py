@@ -107,7 +107,10 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         if t_name == "prepare_booking_form":
             result = prepare_booking_form.invoke(call["args"])
             parsed = json.loads(result)
-            ui_signal = parsed  # Always a valid UI payload now
+            ui_signal = parsed  # Sent via ui_payload for the frontend
+            # Build a simple human-readable confirmation text
+            prefill = parsed.get("prefill", {})
+            booking_text = f"I've prepared a booking form for you:\n• Date: {prefill.get('date', 'N/A')}\n• Time: {prefill.get('time', 'N/A')}\n• Terminal: {prefill.get('terminal', 'N/A')}\nPlease review and confirm in the form below."
         elif t_name == "get_terminal_schedule":
             result = get_terminal_schedule.invoke(call["args"])
         elif t_name == "communicate_with_user":
@@ -135,7 +138,7 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
              return Command(
                 update={
                     "messages": [response] + tool_outputs,
-                    "draft_response": "I've prepared the booking form for you. Please review and confirm the details below.",
+                    "draft_response": booking_text,
                     "ui_payload": ui_signal,
                     "route_lock": None
                 },
