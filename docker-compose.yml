@@ -13,6 +13,11 @@ services:
       - "0.0.0.0:8888:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d microhack_checkpoints"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   pgadmin:
     image: dpage/pgadmin4:latest
@@ -22,9 +27,33 @@ services:
       PGADMIN_DEFAULT_EMAIL: admin@microhack.com
       PGADMIN_DEFAULT_PASSWORD: admin123
     ports:
-      - "0.0.0.0:8889:80"
+      - "0.0.0.0:8890:80"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: microhack_api
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8080:8080"
+    environment:
+      # PostgreSQL — uses Docker service name "postgres" as host
+      CHECKPOINT_DB_URL: postgresql://postgres:123456789@postgres:5432/microhack_checkpoints?sslmode=disable
+      # Pass through from host .env (set these in your shell or .env file)
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-true}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-microhack_3}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://eu.api.smith.langchain.com}
+      API_BASE_URL: ${API_BASE_URL}
+      AGENT_API_KEY: ${AGENT_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:
