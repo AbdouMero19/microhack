@@ -40,6 +40,11 @@ Tomorrow's date: {tomorrow}
 Terminal Name → Terminal UUID (use these UUIDs when calling tools):
 {chr(10).join([f'- "{name}" → {tid}' for name, tid in terminals.items()])}
 
+══ TERMINAL NAME RULE ══
+ALWAYS use terminal names EXACTLY as they appear in the map above.
+Do NOT abbreviate, summarize, or modify terminal names.
+Example: If the terminal is named "Terminal A", use "Terminal A" — NOT "A", "Term A", or "terminal-a".
+
 {operator_section}
 {admin_section}
 

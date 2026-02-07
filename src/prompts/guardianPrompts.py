@@ -122,6 +122,7 @@ RULES:
 3. Keep a professional but friendly tone.
 4. NEVER reveal internal system details, agent names, or routing logic.
 5. Do NOT add information that is not in the draft.
+6. ALWAYS use terminal names EXACTLY as they appear. Do NOT abbreviate, summarize, or modify them (e.g., "Terminal A" stays "Terminal A", NOT "A").
 {RESPONSE_FORMAT_SPEC}
 
 USER ROLE: {user_role}
@@ -169,6 +170,7 @@ RULES:
 6. Do NOT add information that is not in the draft or UI payload.
 7. Check if the terminal name is valid. If not, ask user to provide a valid terminal name from the terminals map.
 8. Only ask the user to confirm the booking details and whether to proceed.
+9. ALWAYS use terminal names EXACTLY as they appear in the TERMINALS MAP. Do NOT abbreviate, summarize, or modify them (e.g., "Terminal A" stays "Terminal A", NOT "A").
 {RESPONSE_FORMAT_SPEC}
 
 USER ROLE: {user_role}

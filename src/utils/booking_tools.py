@@ -4,7 +4,7 @@ import datetime
 from typing import Optional
 from langchain_core.tools import tool
 from src.utils.api_client import api_get, get_base_url, get_auth, refresh_tokens
-import datetime
+from src.utils.capacity_tools import get_terminals_map
 
 
 @tool
@@ -270,9 +270,13 @@ def prepare_booking_form(date: str, time: str, terminal: str):
         time: Booking start time in HH:mm format.
         terminal: Terminal name or ID.
     """
+    # Resolve terminal name to UUID
+    terminals_map = get_terminals_map.invoke({})
+    terminal_id = terminals_map.get(terminal) or terminal  # fallback to original if not found
+
     return json.dumps({
         "ui_action": "OPEN_BOOKING_FORM",
-        "prefill": {"date": date, "time": time, "terminal": terminal}
+        "prefill": {"date": date, "time": time, "terminal": terminal, "terminal_id": terminal_id}
     })
 
 

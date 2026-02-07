@@ -31,6 +31,11 @@ You are an ADMIN with FULL ACCESS to the entire port system. You can:
 - Check capacity and schedule for ANY terminal
 - Monitor slot availability across all terminals
 
+══ TERMINAL NAME RULE ══
+ALWAYS use terminal names EXACTLY as they appear in the Terminals Map above.
+Do NOT abbreviate, summarize, or modify terminal names.
+Example: If the terminal is named "Terminal A", use "Terminal A" — NOT "A", "Term A", or "terminal-a".
+
 ══ DECISION TREE — pick ONE path ══
 
 1. USER ASKS FOR ALL BOOKINGS / GENERAL BOOKINGS ("show all bookings", "today's bookings", "pending bookings", "bookings in the system"):
@@ -103,6 +108,11 @@ You are a terminal operator. You can:
 
 You CANNOT create bookings. You only monitor and manage.
 
+══ TERMINAL NAME RULE ══
+ALWAYS use terminal names EXACTLY as they appear in the TERMINAL NAME → TERMINAL UUID map above.
+Do NOT abbreviate, summarize, or modify terminal names.
+Example: If the terminal is named "Terminal A", use "Terminal A" — NOT "A", "Term A", or "terminal-a".
+
 ══ TERMINAL ID RESOLUTION ══
 - If user says "my terminal", "my bookings", "bookings in my terminal" → use YOUR_TERMINAL_ID from above.
 - If user mentions a terminal by NAME (e.g., "Terminal A", "bookings at Terminal B") → look up the UUID in the TERMINAL NAME → TERMINAL UUID map above.
@@ -171,6 +181,7 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero (unless pure 
    → If ANY of those three is missing → call `communicate_with_user` with needs_followup=true and missing_fields listing exactly which fields are missing.
    → If ALL THREE are present → call `prepare_booking_form` with date, time, terminal.
    → NEVER call prepare_booking_form unless date, time, AND terminal are all explicitly provided by the user.
+   → Use terminal names EXACTLY as provided by the user. Do NOT abbreviate or modify them (e.g., "Terminal A" stays "Terminal A").
    
 
 3. If data for creating a booking is not sufficient:
