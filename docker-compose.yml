@@ -56,8 +56,8 @@ services:
       # Backend API — use host.docker.internal if backend runs on host machine
       API_BASE_URL: ${API_BASE_URL}
       # Auth credentials for auto-login to the backend
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@apcs.dz}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-adminadmin2026}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@apcs-port.dz}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@APCS2026!}
       # Pass through from host .env
       MISTRAL_API_KEY: ${MISTRAL_API_KEY}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
