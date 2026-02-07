@@ -82,10 +82,13 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
     elif user_role == "CARRIER":
         print("   👤 Mode: CARRIER")
         
-        # 1. Carriers get the Booking Form Tool
+        # 1. Pre-fetch terminals map for terminal name matching
+        terminals_map = get_terminals_map.invoke({})
+        
+        # 2. Carriers get the Booking Form Tool
         tools_to_bind = [prepare_booking_form, communicate_with_user, get_bookings_by_user]
         
-        system_prompt = get_system_prompt(user_role, "", "")
+        system_prompt = get_system_prompt(user_role, "", "", terminals_map=terminals_map)
 
     # C. EXECUTION
     llm = get_llm(model_type="medium")

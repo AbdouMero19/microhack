@@ -40,10 +40,18 @@ Tomorrow's date: {tomorrow}
 Terminal Name → Terminal UUID (use these UUIDs when calling tools):
 {chr(10).join([f'- "{name}" → {tid}' for name, tid in terminals.items()])}
 
-══ TERMINAL NAME RULE ══
-ALWAYS use terminal names EXACTLY as they appear in the map above.
-Do NOT abbreviate, summarize, or modify terminal names.
-Example: If the terminal is named "Terminal A", use "Terminal A" — NOT "A", "Term A", or "terminal-a".
+══ TERMINAL NAME MATCHING (INPUT) ══
+Users may abbreviate or loosely type terminal names. Match their input to the closest terminal in the map:
+- Case-insensitive matching: "terminal a" → "Terminal A"
+- Partial matching: "term a" or "A" → "Terminal A" (if unambiguous)
+- If MULTIPLE terminals could match (e.g., user says "terminal" and you have "Terminal A-Space" and "Terminal A-Ship"):
+  → Call `communicate_with_user` to ask for clarification, listing the possible matches.
+- ONLY use terminal_ids that exist in the Terminal Name → Terminal UUID map above. Never invent IDs.
+
+══ TERMINAL NAME OUTPUT RULE ══
+In ALL responses and tool calls, use terminal names EXACTLY as they appear in the map.
+Do NOT abbreviate, summarize, or modify terminal names in your output.
+Example: If the terminal is named "Terminal A", output "Terminal A" — NOT "A", "Term A", or "terminal-a".
 
 {operator_section}
 {admin_section}
