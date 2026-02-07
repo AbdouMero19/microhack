@@ -11,6 +11,10 @@ from src.utils.booking_tools import (
     prepare_booking_form,
     get_terminal_schedule,
 )
+from src.utils.terminal_tools import (
+    get_bookings_by_terminal_id,
+    get_capacity_by_terminal_id,
+)
 
 # --- 2. THE NODE ---
 
@@ -30,16 +34,26 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
     if user_role == "OPERATOR":
         print("   👤 Mode: TERMINAL OPERATOR")
         
-        # 1. Operators get the Schedule Tool (to check other days)
-        tools_to_bind = [get_terminal_schedule, communicate_with_user]
+        # 1. Read terminal_id from state (resolved once at API level)
+        terminal_id = state.get("terminal_id")
+        operator_terminal_info = f"Terminal ID: {terminal_id}" if terminal_id else "No terminal assigned"
+        print(f"   🏢 Operator terminal: {operator_terminal_info}")
         
-        # 2. Operator Prompt
-        # We inject TODAY's schedule immediately so simple questions are zero-shot.
+        # 2. Pre-fetch today's schedule for zero-shot answers
         todays_data = get_terminal_schedule.invoke({"date": "TODAY"})
         
-        system_prompt = get_system_prompt(user_role, "", todays_data)
+        # 3. Bind all operator tools
+        tools_to_bind = [
+            get_bookings_by_terminal_id,
+            get_capacity_by_terminal_id,
+            get_terminal_schedule,
+            communicate_with_user,
+        ]
         
-    else:
+        # 4. Build the operator prompt with terminal context
+        system_prompt = get_system_prompt(user_role, "", todays_data, operator_terminal_info)
+        
+    elif user_role == "CARRIER":
         print("   👤 Mode: CARRIER")
         
         # 1. Carriers get the Booking Form Tool
@@ -80,6 +94,10 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             args["user_role"] = state.get("user_role", "CARRIER")
             print(f"   📋 Fetching bookings for user_id={args['user_id']} with role={args['user_role']}")
             result = get_bookings_by_user.invoke(args)
+        elif t_name == "get_bookings_by_terminal_id":
+            result = get_bookings_by_terminal_id.invoke(call["args"])
+        elif t_name == "get_capacity_by_terminal_id":
+            result = get_capacity_by_terminal_id.invoke(call["args"])
         else:
             result = f"Unknown tool: {t_name}"
 

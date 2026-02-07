@@ -4,6 +4,7 @@ from langchain_core.messages import HumanMessage, AIMessage
 from src.graph.graph import build_agent_graph , get_checkpointer
 from src.utils.auth_tools import login_and_store_tokens
 from src.utils.token_store import clear_tokens
+from src.utils.terminal_tools import resolve_terminal_id_for_user
 
 
 def run_cli() -> None:
@@ -24,8 +25,8 @@ def run_cli() -> None:
     # -------------------------------
     print("🚢 Port Logistics Assistant (type 'exit' to quit)")
 
-    user_id = "a380d104-7dcc-45df-8768-25781605d5fc"
-    user_role = "CARRIER"
+    user_id = "27177839-0d52-4595-b7cc-936f52af4f6e"
+    user_role = "OPERATOR"
 
     existing_thread = input("Thread ID (leave blank for new): ").strip()
     thread_id = existing_thread or str(uuid.uuid4())
@@ -34,6 +35,14 @@ def run_cli() -> None:
         print(f"🔁 Resuming thread: {thread_id}")
     else:
         print(f"🆕 Starting new thread: {thread_id}")
+
+    # -------------------------------
+    # Resolve operator terminal once
+    # -------------------------------
+    terminal_id = None
+    if user_role == "OPERATOR" and user_id:
+        terminal_id = resolve_terminal_id_for_user(user_id)
+        print(f"🏢 Operator terminal_id: {terminal_id}")
 
     # -------------------------------
     # Build & compile graph ONCE
@@ -61,6 +70,7 @@ def run_cli() -> None:
                 "user_id": user_id,
                 "user_role": user_role,
                 "thread_id": thread_id,
+                "terminal_id": terminal_id,
             },
             config={
                 "configurable": {

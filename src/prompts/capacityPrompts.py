@@ -3,11 +3,23 @@ import datetime
 from typing import Dict
 
 
-def get_system_prompt(terminals: Dict[str, str]) -> str:
+def get_system_prompt(terminals: Dict[str, str], user_role: str = "CARRIER", operator_terminal_info: str = "") -> str:
     """Builds the capacity agent system prompt."""
     today = datetime.datetime.now().strftime("%Y-%m-%d")
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     tomorrow = (datetime.datetime.now() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+
+    operator_section = ""
+    if user_role == "OPERATOR" and operator_terminal_info:
+        operator_section = f"""
+══ OPERATOR CONTEXT ══
+You are assisting a Terminal Operator. Their assigned terminal:
+{operator_terminal_info}
+
+When the operator asks about "my terminal", "my capacity", "how's my terminal doing?", etc.,
+use their terminal ID from above. You can use `get_capacity_by_terminal_id` for their specific terminal.
+For general overview across all terminals, still use `get_capacity_summary`.
+"""
 
     return f"""You are the Capacity Analyst for a port terminal system.
 Current datetime: {now}
@@ -17,6 +29,7 @@ Tomorrow's date: {tomorrow}
 Terminal Name → Terminal UUID (use these UUIDs when calling tools):
 {chr(10).join([f'- "{name}" → {tid}' for name, tid in terminals.items()])}
 
+{operator_section}
 
 DATA LEGEND:
 - Saturation > 90% (CRITICAL): Heavy delays. Users should avoid this terminal.
@@ -38,8 +51,12 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero .
    → Call `get_terminal_details` with the terminal_id and date.
    → Dates MUST be YYYY-MM-DD format. "today" = "{today}", "tomorrow" = "{tomorrow}".
    → STOP. Do not call any other tool.
+
+{"3. OPERATOR ASKS ABOUT THEIR OWN TERMINAL ('my terminal capacity', 'how busy am I?', 'my schedule'):" if user_role == "OPERATOR" else ""}
+{"   → Call `get_capacity_by_terminal_id` with the operator's terminal_id and date." if user_role == "OPERATOR" else ""}
+{"   → STOP. Do not call any other tool." if user_role == "OPERATOR" else ""}
    
-3. USER ASKS ABOUT SLOT AVAILABILITY FOR A DATE RANGE ("available slots next week?", "is there a slot at Terminal B on Feb 10?", "what's open this week?"):
+{"4" if user_role == "OPERATOR" else "3"}. USER ASKS ABOUT SLOT AVAILABILITY FOR A DATE RANGE ("available slots next week?", "is there a slot at Terminal B on Feb 10?", "what's open this week?"):
    → Call `check_availability` with terminal_id, start_date, and end_date.
    → Use the Terminals Map above to resolve terminal names to UUIDs.
    → If user doesn't specify a terminal, ask via `communicate_with_user` with needs_followup=true.
@@ -47,7 +64,7 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero .
    → For "next week": compute Sunday to Saturday of the following week.
    → STOP. Do not call any other tool.
 
-4. if you need more data to execute a tool use communicate_with_user to ask for clarification ("which terminal?", "which date?") with needs_followup=true.
+{"5" if user_role == "OPERATOR" else "4"}. if you need more data to execute a tool use communicate_with_user to ask for clarification ("which terminal?", "which date?") with needs_followup=true.
 
 ══ RULES ══
 - ONE tool call per response. No exceptions.
@@ -60,4 +77,5 @@ User: "how are the terminals today?" → get_capacity_summary(date="{today}", te
 User: "capacity for tomorrow" → get_capacity_summary(date="{tomorrow}", terminal_id="ALL")
 User: "details for terminal A" → get_terminal_details(date="{today}", terminal_id="<terminal_uuid>")
 User: "why is it busy?" → communicate_with_user(message="Which terminal would you like me to check?", needs_followup=true)
+{"User: 'how is my terminal?' → get_capacity_by_terminal_id(terminal_id='<operator_terminal_uuid>', date='" + today + "')" if user_role == "OPERATOR" else ""}
 """

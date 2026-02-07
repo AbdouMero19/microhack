@@ -24,6 +24,7 @@ class AgentState(TypedDict):
     
     user_id: Union[str, None]  # To track user-specific data (e.g., bookings)
     user_role: Literal["CARRIER", "OPERATOR", "ADMIN"]
+    terminal_id: Union[str, None]  # To scope data access
     thread_id: Union[str, None]  # To group related interactions
     
     # UI payload — None by default, only set when prepare_booking_form tool is used
