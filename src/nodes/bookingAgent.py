@@ -61,11 +61,12 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
         
         # 1. Read terminal_id from state (resolved once at API level)
         terminal_id = state.get("terminal_id")
-        operator_terminal_info = f"Terminal ID: {terminal_id}" if terminal_id else "No terminal assigned"
+        operator_terminal_info = f"YOUR_TERMINAL_ID: {terminal_id}" if terminal_id else "No terminal assigned"
         print(f"   🏢 Operator terminal: {operator_terminal_info}")
         
-        # 2. Pre-fetch today's schedule for zero-shot answers
+        # 2. Pre-fetch today's schedule + terminals map (so operator can query other terminals too)
         todays_data = get_terminal_schedule.invoke({"date": "TODAY"})
+        terminals_map = get_terminals_map.invoke({})
         
         # 3. Bind all operator tools
         tools_to_bind = [
@@ -75,8 +76,8 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             communicate_with_user,
         ]
         
-        # 4. Build the operator prompt with terminal context
-        system_prompt = get_system_prompt(user_role, "", todays_data, operator_terminal_info)
+        # 4. Build the operator prompt with terminal context + terminals map
+        system_prompt = get_system_prompt(user_role, "", todays_data, operator_terminal_info, terminals_map)
         
     elif user_role == "CARRIER":
         print("   👤 Mode: CARRIER")
