@@ -20,6 +20,7 @@ from src.graph.graph import build_agent_graph , get_checkpointer
 from src.utils.auth_tools import login_and_store_tokens
 from src.utils.token_store import clear_tokens
 from src.utils.terminal_tools import resolve_terminal_id_for_user
+from src.services.suggestion_service import generate_suggestions
 
 
 @asynccontextmanager
@@ -112,4 +113,32 @@ def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)) -> C
         route_lock=result.get("route_lock"),
         current_intent=result.get("current_intent"),
         language_detected=result.get("language_detected"),
+    )
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Suggestions endpoint (standalone, not part of the chatbot)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+class SuggestionResponse(BaseModel):
+    suggestions: str = Field(..., description="AI-generated admin suggestions (plain text)")
+    generated_at: str = Field(..., description="ISO timestamp of generation")
+
+
+@app.get("/suggestions", response_model=SuggestionResponse)
+def get_suggestions(x_api_key: Optional[str] = Header(default=None)) -> SuggestionResponse:
+    """
+    Fetch this week's capacity data and return AI-generated suggestions
+    for the admin (e.g. increase/decrease capacity, add/close terminals).
+    """
+    _require_api_key(x_api_key)
+
+    try:
+        result = generate_suggestions()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to generate suggestions: {exc}")
+
+    return SuggestionResponse(
+        suggestions=result["suggestions"],
+        generated_at=result["generated_at"],
     )

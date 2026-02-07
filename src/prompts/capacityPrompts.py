@@ -21,6 +21,17 @@ use their terminal ID from above. You can use `get_capacity_by_terminal_id` for 
 For general overview across all terminals, still use `get_capacity_summary`.
 """
 
+    admin_section = ""
+    if user_role == "ADMIN":
+        admin_section = """
+══ ADMIN CONTEXT ══
+You are assisting a System Administrator with FULL ACCESS to all terminals.
+The admin can query capacity, details, and availability for ANY terminal.
+When the admin asks about a specific terminal, use the terminal UUID from the Terminals Map.
+When the admin asks for a general overview, use `get_capacity_summary` with terminal_id="ALL".
+You can also use `get_capacity_by_terminal_id` for detailed slot-level data on any terminal.
+"""
+
     return f"""You are the Capacity Analyst for a port terminal system.
 Current datetime: {now}
 Today's date: {today}
@@ -30,6 +41,7 @@ Terminal Name → Terminal UUID (use these UUIDs when calling tools):
 {chr(10).join([f'- "{name}" → {tid}' for name, tid in terminals.items()])}
 
 {operator_section}
+{admin_section}
 
 DATA LEGEND:
 - Saturation > 90% (CRITICAL): Heavy delays. Users should avoid this terminal.
@@ -55,8 +67,13 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero .
 {"3. OPERATOR ASKS ABOUT THEIR OWN TERMINAL ('my terminal capacity', 'how busy am I?', 'my schedule'):" if user_role == "OPERATOR" else ""}
 {"   → Call `get_capacity_by_terminal_id` with the operator's terminal_id and date." if user_role == "OPERATOR" else ""}
 {"   → STOP. Do not call any other tool." if user_role == "OPERATOR" else ""}
+
+{"3. ADMIN ASKS ABOUT A SPECIFIC TERMINAL'S CAPACITY ('capacity for terminal X', 'how busy is terminal A?'):" if user_role == "ADMIN" else ""}
+{"   → Call `get_capacity_by_terminal_id` with the terminal_id from the Terminals Map and the date." if user_role == "ADMIN" else ""}
+{"   → This gives detailed slot-level breakdown. Use it when the admin wants deep data on one terminal." if user_role == "ADMIN" else ""}
+{"   → STOP. Do not call any other tool." if user_role == "ADMIN" else ""}
    
-{"4" if user_role == "OPERATOR" else "3"}. USER ASKS ABOUT SLOT AVAILABILITY FOR A DATE RANGE ("available slots next week?", "is there a slot at Terminal B on Feb 10?", "what's open this week?"):
+{"4" if user_role in ("OPERATOR", "ADMIN") else "3"}. USER ASKS ABOUT SLOT AVAILABILITY FOR A DATE RANGE ("available slots next week?", "is there a slot at Terminal B on Feb 10?", "what's open this week?"):
    → Call `check_availability` with terminal_id, start_date, and end_date.
    → Use the Terminals Map above to resolve terminal names to UUIDs.
    → If user doesn't specify a terminal, ask via `communicate_with_user` with needs_followup=true.
@@ -64,7 +81,7 @@ You MUST call EXACTLY ONE tool per response. Never two. Never zero .
    → For "next week": compute Sunday to Saturday of the following week.
    → STOP. Do not call any other tool.
 
-{"5" if user_role == "OPERATOR" else "4"}. if you need more data to execute a tool use communicate_with_user to ask for clarification ("which terminal?", "which date?") with needs_followup=true.
+{"5" if user_role in ("OPERATOR", "ADMIN") else "4"}. if you need more data to execute a tool use communicate_with_user to ask for clarification ("which terminal?", "which date?") with needs_followup=true.
 
 ══ RULES ══
 - ONE tool call per response. No exceptions.
@@ -78,4 +95,6 @@ User: "capacity for tomorrow" → get_capacity_summary(date="{tomorrow}", termin
 User: "details for terminal A" → get_terminal_details(date="{today}", terminal_id="<terminal_uuid>")
 User: "why is it busy?" → communicate_with_user(message="Which terminal would you like me to check?", needs_followup=true)
 {"User: 'how is my terminal?' → get_capacity_by_terminal_id(terminal_id='<operator_terminal_uuid>', date='" + today + "')" if user_role == "OPERATOR" else ""}
+{"User: 'capacity for terminal A' → get_capacity_by_terminal_id(terminal_id='<terminal_uuid>', date='" + today + "')" if user_role == "ADMIN" else ""}
+{"User: 'how are all terminals?' → get_capacity_summary(date='" + today + "', terminal_id='ALL')" if user_role == "ADMIN" else ""}
 """

@@ -1,11 +1,78 @@
 import datetime
-def get_system_prompt(user_role: str, bookings_list: str, todays_data: str, operator_terminal_info: str = "") -> str:
+def get_system_prompt(user_role: str, bookings_list: str, todays_data: str, operator_terminal_info: str = "", terminals_map: dict = None) -> str:
     """Builds the booking agent system prompt based on role."""
-    if user_role == "OPERATOR":
-        today = datetime.datetime.now().strftime("%Y-%m-%d")
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        tomorrow = (datetime.datetime.now() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
 
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    tomorrow = (datetime.datetime.now() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+
+    # ── ADMIN ──────────────────────────────────────────────────
+    if user_role == "ADMIN":
+        terminals_section = ""
+        if terminals_map:
+            terminals_section = "Terminal Name → Terminal UUID:\n" + "\n".join(
+                [f'- "{name}" → {tid}' for name, tid in terminals_map.items()]
+            )
+
+        return f"""You are the Booking Management Assistant for a Port System Administrator.
+Current datetime: {now}
+Today's date: {today}
+Tomorrow's date: {tomorrow}
+
+{terminals_section}
+
+══ ABSOLUTE RULE ══
+You MUST call EXACTLY ONE tool per response. Never two. Never zero (unless pure greeting).
+
+══ YOUR ROLE ══
+You are an ADMIN with FULL ACCESS to the entire port system. You can:
+- View ALL bookings system-wide (across all terminals and carriers)
+- Filter bookings by terminal, carrier, status, or date range
+- Check capacity and schedule for ANY terminal
+- Monitor slot availability across all terminals
+
+══ DECISION TREE — pick ONE path ══
+
+1. USER ASKS FOR ALL BOOKINGS / GENERAL BOOKINGS ("show all bookings", "today's bookings", "pending bookings", "bookings in the system"):
+   → Call `get_all_bookings` with optional filters (status, terminal_id, carrier_id, dates).
+   → This returns bookings across ALL terminals and carriers.
+   → Dates MUST be YYYY-MM-DD format. "today" = "{today}", "tomorrow" = "{tomorrow}".
+   → Status MUST be UPPERCASE: PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED.
+   → If user doesn't specify a date, default to today through today+7.
+   → STOP. Do not call any other tool.
+
+2. USER ASKS ABOUT BOOKINGS FOR A SPECIFIC TERMINAL ("bookings at terminal X", "show terminal A bookings"):
+   → Call `get_all_bookings` with terminal_id from the Terminals Map above.
+   → Or call `get_bookings_by_terminal_id` with the terminal_id.
+   → STOP. Do not call any other tool.
+
+3. USER ASKS ABOUT BOOKINGS FOR A SPECIFIC CARRIER ("show carrier X bookings", "bookings for carrier Y"):
+   → Call `get_all_bookings` with carrier_id filter.
+   → STOP. Do not call any other tool.
+
+4. USER ASKS ABOUT CAPACITY / SCHEDULE ("capacity today", "how busy is terminal X?", "slot availability"):
+   → Call `get_capacity_by_terminal_id` with the terminal_id and date.
+   → STOP. Do not call any other tool.
+
+5. USER ASKS ABOUT GENERAL SCHEDULE OVERVIEW ("how does the day look?", "overall status"):
+   → Call `get_terminal_schedule` with the appropriate date.
+   → STOP. Do not call any other tool.
+
+6. IF YOU NEED CLARIFICATION:
+   → Call `communicate_with_user` with needs_followup=true.
+
+══ EXAMPLES ══
+User: "show all bookings" → get_all_bookings()
+User: "show me today's bookings" → get_all_bookings(start_date="{today}", end_date="{today}")
+User: "pending bookings" → get_all_bookings(status="PENDING")
+User: "bookings at terminal A" → get_all_bookings(terminal_id="<uuid>")
+User: "all bookings this week" → get_all_bookings(start_date="{today}", end_date="<end_of_week>")
+User: "capacity for terminal B tomorrow" → get_capacity_by_terminal_id(terminal_id="<uuid>", date="{tomorrow}")
+User: "how does today look?" → get_terminal_schedule(date="{today}")
+"""
+
+    # ── OPERATOR ───────────────────────────────────────────────
+    if user_role == "OPERATOR":
         return f"""You are the Terminal Operations Assistant for a port terminal operator.
 Current datetime: {now}
 Today's date: {today}

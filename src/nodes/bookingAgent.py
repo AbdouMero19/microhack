@@ -8,6 +8,7 @@ from src.prompts.bookingPrompts import get_system_prompt
 from src.utils.common_tools import communicate_with_user
 from src.utils.booking_tools import (
     get_bookings_by_user,
+    get_all_bookings,
     prepare_booking_form,
     get_terminal_schedule,
 )
@@ -15,6 +16,7 @@ from src.utils.terminal_tools import (
     get_bookings_by_terminal_id,
     get_capacity_by_terminal_id,
 )
+from src.utils.capacity_tools import get_terminals_map
 
 # --- 2. THE NODE ---
 
@@ -30,8 +32,31 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
     system_prompt = ""
     
     # B. BRANCHING LOGIC (The "Split Brain")
+
+    if user_role == "ADMIN":
+        print("   👤 Mode: ADMIN (full access)")
+
+        # 1. Pre-fetch today's schedule + terminals map
+        todays_data = get_terminal_schedule.invoke({"date": "TODAY"})
+        terminals_map = get_terminals_map.invoke({})
+
+        # 2. Admin gets ALL booking tools
+        tools_to_bind = [
+            get_all_bookings,
+            get_bookings_by_terminal_id,
+            get_capacity_by_terminal_id,
+            get_terminal_schedule,
+            communicate_with_user,
+        ]
+
+        # 3. Build admin prompt with full terminal map
+        system_prompt = get_system_prompt(
+            user_role, "", todays_data,
+            operator_terminal_info="",
+            terminals_map=terminals_map,
+        )
     
-    if user_role == "OPERATOR":
+    elif user_role == "OPERATOR":
         print("   👤 Mode: TERMINAL OPERATOR")
         
         # 1. Read terminal_id from state (resolved once at API level)
@@ -98,6 +123,8 @@ def booking_agent_node(state: AgentState) -> Command[Literal["GUARDIAN"]]:
             result = get_bookings_by_terminal_id.invoke(call["args"])
         elif t_name == "get_capacity_by_terminal_id":
             result = get_capacity_by_terminal_id.invoke(call["args"])
+        elif t_name == "get_all_bookings":
+            result = get_all_bookings.invoke(call["args"])
         else:
             result = f"Unknown tool: {t_name}"
 

@@ -11,8 +11,8 @@ def run_cli() -> None:
     # -------------------------------
     # Authentication bootstrap
     # -------------------------------
-    admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs.dz")
-    admin_password = os.getenv("ADMIN_PASSWORD", "adminadmin2026")
+    admin_email = os.getenv("ADMIN_EMAIL", "admin@apcs-port.dz")
+    admin_password = os.getenv("ADMIN_PASSWORD", "Admin@APCS2026!")
 
     # Authenticate on CLI start
     clear_tokens()
@@ -25,8 +25,8 @@ def run_cli() -> None:
     # -------------------------------
     print("🚢 Port Logistics Assistant (type 'exit' to quit)")
 
-    user_id = "27177839-0d52-4595-b7cc-936f52af4f6e"
-    user_role = "OPERATOR"
+    user_id = "ee6e102e-d43a-42ac-ad38-a2d0941b3427"
+    user_role = "ADMIN"
 
     existing_thread = input("Thread ID (leave blank for new): ").strip()
     thread_id = existing_thread or str(uuid.uuid4())

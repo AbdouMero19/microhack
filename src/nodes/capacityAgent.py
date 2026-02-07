@@ -29,7 +29,10 @@ def capacity_node(state) -> Command[Literal["GUARDIAN"]]:
     base_tools = [check_availability, get_terminal_details, communicate_with_user, get_capacity_summary]
     
     operator_terminal_info = ""
-    if user_role == "OPERATOR":
+    if user_role == "ADMIN":
+        print("   👤 Mode: ADMIN (full capacity access)")
+        base_tools.append(get_capacity_by_terminal_id)
+    elif user_role == "OPERATOR":
         terminal_id = state.get("terminal_id")
         operator_terminal_info = f"Terminal ID: {terminal_id}" if terminal_id else "No terminal assigned"
         print(f"   🏢 Operator terminal: {operator_terminal_info}")

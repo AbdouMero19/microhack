@@ -4,24 +4,29 @@ import datetime
 from typing import Optional
 from langchain_core.tools import tool
 from src.utils.api_client import api_get, get_base_url, get_auth, refresh_tokens
+import datetime
 
 
 @tool
 def get_bookings_by_user(
-    user_id: str,
+    user_id: str = "",
     user_role: str = "CARRIER",
     status: Optional[str] = None,
     terminal_id: Optional[str] = None,
+    carrier_id: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
 ):
     """
-    Fetch the current user's bookings from the backend API.
+    Fetch bookings from the backend API.
+    - CARRIER: returns only the carrier's own bookings.
+    - ADMIN: returns ALL bookings system-wide. Optionally filter by terminal or carrier.
     user_id and user_role are injected by the system; do not guess them.
 
     Args:
         status: Filter by status. PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED (UPPERCASE).
-        terminal_id: Filter by terminal UUID.
+        terminal_id: Filter by terminal UUID (ADMIN only — carriers are scoped automatically).
+        carrier_id: Filter by carrier UUID (ADMIN only).
         start_date: Filter from date (YYYY-MM-DD). Defaults to today if omitted.
         end_date: Filter to date (YYYY-MM-DD). Defaults to today+7 if omitted.
     """
@@ -31,15 +36,28 @@ def get_bookings_by_user(
 
     normalized_status = status.upper().strip() if status else None
 
-    query = {
-        "userId": user_id,
-        "role": user_role,
-        "status": normalized_status,
-        "terminalId": terminal_id,
+    query: dict = {
         "startDate": start_date,
         "endDate": end_date,
     }
-    query = {k: v for k, v in query.items() if v}
+
+    if normalized_status:
+        query["status"] = normalized_status
+
+    # Role-based query building
+    if user_role == "ADMIN":
+        # Admin sees all bookings; optionally narrow by terminal or carrier
+        if terminal_id:
+            query["terminalId"] = terminal_id
+        if carrier_id:
+            query["carrierId"] = carrier_id
+    else:
+        # Carrier / Operator — backend scopes by JWT, but we pass hints
+        if user_id:
+            query["userId"] = user_id
+            query["role"] = user_role
+        if terminal_id:
+            query["terminalId"] = terminal_id
 
     try:
         resp = api_get("/api/bookings", params=query)
@@ -66,13 +84,97 @@ def get_bookings_by_user(
         terminal_name = terminal.get("name") or terminal.get("code") or ""
         truck = booking.get("truck", {}) or {}
         plate = truck.get("plateNumber", "")
-        normalized.append(
-            f"- [{b_status}] {slot_date} {start_time}-{end_time} | Terminal: {terminal_name} | Truck: {plate} | ID: {booking_id}"
-        )
+        carrier = booking.get("carrier", {}) or {}
+        company = carrier.get("companyName", "")
+
+        line = f"- [{b_status}] {slot_date} {start_time}-{end_time} | Terminal: {terminal_name}"
+        if company:
+            line += f" | Carrier: {company}"
+        if plate:
+            line += f" | Truck: {plate}"
+        line += f" | ID: {booking_id}"
+        normalized.append(line)
 
     max_items = 15
     total = len(normalized)
     result = "\n".join(normalized[:max_items])
+    if total > max_items:
+        result += f"\n...and {total - max_items} more bookings."
+    return result
+
+
+@tool
+def get_all_bookings(
+    status: Optional[str] = None,
+    terminal_id: Optional[str] = None,
+    carrier_id: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> str:
+    """
+    ADMIN-ONLY: Fetch all bookings system-wide from GET /api/bookings.
+    Returns bookings across all terminals and carriers. Use optional filters to narrow results.
+
+    Args:
+        status: Filter by status — PENDING, CONFIRMED, CONSUMED, CANCELLED, REJECTED (UPPERCASE).
+        terminal_id: Filter by a specific terminal UUID. Omit to get all terminals.
+        carrier_id: Filter by a specific carrier UUID. Omit to get all carriers.
+        start_date: Filter from date (YYYY-MM-DD). Defaults to today.
+        end_date: Filter to date (YYYY-MM-DD). Defaults to today + 3 days.
+    """
+    today = datetime.date.today()
+    start_date = _resolve_date(start_date) if start_date else today.strftime("%Y-%m-%d")
+    end_date = _resolve_date(end_date) if end_date else (today + datetime.timedelta(days=3)).strftime("%Y-%m-%d")
+
+    normalized_status = status.upper().strip() if status else None
+
+    params: dict = {
+        "startDate": start_date,
+        "endDate": end_date,
+    }
+    if normalized_status:
+        params["status"] = normalized_status
+    if terminal_id:
+        params["terminalId"] = terminal_id
+    if carrier_id:
+        params["carrierId"] = carrier_id
+
+    try:
+        resp = api_get("/api/bookings", params=params)
+        data = resp.json()
+    except Exception as exc:
+        print(f"get_all_bookings failed: {exc}")
+        return "Failed to fetch bookings. Please try again."
+
+    bookings = data.get("bookings", [])
+    if not bookings:
+        return f"No bookings found ({start_date} to {end_date})."
+
+    lines = []
+    for b in bookings:
+        booking_id = b.get("id", "UNKNOWN")
+        b_status = b.get("status", "UNKNOWN")
+        time_slot = b.get("timeSlot", {}) or {}
+        slot_date = time_slot.get("date", "")
+        if slot_date and "T" in str(slot_date):
+            slot_date = str(slot_date).split("T")[0]
+        start_time = time_slot.get("startTime", "")
+        end_time = time_slot.get("endTime", "")
+        terminal = b.get("terminal", {}) or {}
+        terminal_name = terminal.get("name") or terminal.get("code") or "N/A"
+        carrier = b.get("carrier", {}) or {}
+        company = carrier.get("companyName", "N/A")
+        truck = b.get("truck", {}) or {}
+        plate = truck.get("plateNumber", "N/A")
+        driver = truck.get("driverName", "N/A")
+
+        lines.append(
+            f"- [{b_status}] {slot_date} {start_time}-{end_time} | Terminal: {terminal_name} | Carrier: {company} | Truck: {plate} | Driver: {driver} | ID: {booking_id}"
+        )
+
+    max_items = 25
+    total = len(lines)
+    result = f"Total bookings: {total}\n" + "\n".join(lines[:max_items])
     if total > max_items:
         result += f"\n...and {total - max_items} more bookings."
     return result
